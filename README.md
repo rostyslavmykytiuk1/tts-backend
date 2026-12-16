@@ -108,6 +108,18 @@ uv run python -m lighttts.data.check_transcripts --manifest data/mydata/train.js
 
 A run's config is built in layers: dataclass defaults, then `configs/base.yaml`, then an experiment file, then command-line overrides given with `--set`, such as `--set train.batch_size=16`. The merged config is saved next to the run's checkpoints. An experiment file names the data; see `configs/ljspeech.yaml`.
 
+## Model size and growing it later
+
+The default sizes (about 18 M parameters for the acoustic model, 13.5 M for the vocoder) suit about 20 hours of one speaker; there, data limits quality more than model size. If you later have much more data from one speaker (50 to 100+ hours), the acoustic model can grow without code changes, because its sizes are config settings:
+
+| Setting | Default | Larger option |
+| --- | --- | --- |
+| `model.decoder.channels` | `[256, 256]` | `[384, 384]` or `[512, 512]` |
+| `model.encoder.n_channels` | 192 | 256 or 384 (must divide by `model.encoder.n_heads`) |
+| `model.encoder.n_layers` | 6 | 8 to 10 |
+
+For scale: the middle options together give about 37 M parameters, the largest about 68 M (both checked to train and synthesize). A larger model trains more slowly and needs more steps, so compare it with the default on the same data before switching. Several speakers in one model would need speaker embeddings, which are not included yet; that is a code change.
+
 ## Training the acoustic model
 
 ```bash

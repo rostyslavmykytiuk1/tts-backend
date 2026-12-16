@@ -9,7 +9,7 @@ For the manifest's clips it compares real recordings, real recordings passed thr
 vocoder, and speech synthesized from the text. It also measures how closely predicted mels
 follow the real ones when durations come from the real audio. Sentence files are
 synthesized and checked for skipped, repeated or garbled words. Writes report.md,
-results.json and every synthesized clip to --out.
+results.json and every synthesized and vocoded clip to --out.
 """
 
 from __future__ import annotations

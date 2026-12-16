@@ -236,7 +236,7 @@ Replace `xx` with Whisper's code for your language (two or three letters). To li
 python -c "from faster_whisper.tokenizer import _LANGUAGE_CODES; print(*_LANGUAGE_CODES)"
 ```
 
-If your language is not in the list, skip this check. In Step 5, still run the evaluate command (it needs a code, so use `--language en`), ignore its error rates and failures, and judge only by listening to the clips it writes.
+If your language is not in the list, skip this check and the flagged-clip check below; listen to the flagged clips instead. In Step 5, still run the evaluate command (it needs a code, so use `--language en`), ignore its error rates and failures, and judge only by listening to the clips it writes.
 
 The check takes about 10 minutes on the GPU (without `--device cuda --compute-type float16` it runs on the CPU, much more slowly). Open `data/mydata/transcript_check_train.md`: clips above 10% error are listed with the text and what Whisper heard. Listen to each one. Clips tagged "probably number formatting" are usually fine.
 
@@ -418,7 +418,7 @@ At synthesis time (`onnx_tts` command options, or the matching `synthesize()` ar
 | One word is always mispronounced | It is rare in the training text. Add recordings containing it, or write it differently (as it sounds). |
 | Numbers are skipped or wrong | Digits reached the model. Write numbers as words, in the data and in the input text. |
 | "skipping characters the model never saw" | The input contains characters missing from the training text. Rewrite them as words. |
-| Buzzy or metallic sound | Train the vocoder longer: run its Step 3 command again with `vocoder.max_steps=100000`; it continues from its last save. Or try Step 4 and keep it only if it evaluates better. |
+| Buzzy or metallic sound | Train the vocoder longer: run its Step 3 command again with `vocoder.max_steps=100000`; it continues from its last save and writes `runs/mydata_vocoder/vocoder_0100000.pt`. Use that file instead of `vocoder_0050000.pt` in Steps 5 and 6. Or try Step 4 and keep it only if it evaluates better. |
 | Training stopped (crash, reboot) | Run the same command again; it resumes from `latest.pt`. |
 | Disk full | Delete old `ema_<step>.pt` snapshots you do not need, and `data/mydata/gta` after Step 4. |
 

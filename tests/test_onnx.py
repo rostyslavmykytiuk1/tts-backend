@@ -58,6 +58,7 @@ def test_split_sentences_handles_full_width_marks_and_long_clauses():
     assert max(len(p) for p in split_sentences(long, 250)) <= 250
     assert split_sentences('He said "stop." Then he left.') == ['He said "stop."', "Then he left."]
     assert all(len(p) <= 250 for p in split_sentences("a" * 600, 250))
+    assert split_sentences("ab\u00a0cdef", 4) == ["ab", "cdef"]  # no-break space is a space
 
 
 def test_hard_cut_keeps_combining_marks_with_their_letter():

@@ -49,11 +49,11 @@ def _pieces(text: str, pattern: re.Pattern) -> list[str]:
 
 
 def _cut(text: str, max_chars: int) -> list[str]:
-    """Cut at the last space before the limit, or at the limit when there is no space."""
+    """Cut at the last whitespace before the limit, or at the limit when there is none."""
     out = []
-    while len(text) > max_chars:
-        cut = text.rfind(" ", 0, max_chars + 1)
-        if cut <= 0:  # no space: cut at the limit, but keep combining marks with their letter
+    while len(text) > max_chars:  # any whitespace: raw text may use tabs or no-break spaces
+        cut = max((i for i in range(1, max_chars + 1) if text[i].isspace()), default=0)
+        if cut == 0:  # no space: cut at the limit, but keep combining marks with their letter
             cut = max_chars
             while cut > 0 and unicodedata.category(text[cut]).startswith("M"):
                 cut -= 1

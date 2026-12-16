@@ -46,7 +46,27 @@ Expected training time for about 20 hours of recordings on one RTX 3090: roughly
 
 ## 3. Install from the offline bundle
 
-You receive a folder named `lighttts-offline` (about 5.4 GB). It contains Python, every package, the model files and this project. Copy it to the training machine, then:
+The bundle is one file, `lighttts-offline.tar` (about 5.4 GB). It contains Python, every package, the model files and this project.
+
+**Getting it** (on any computer with internet, then carry it to the offline machine, for example on a USB drive):
+
+- **Browser:** log in to GitHub, open the `tts-backend` repository, then **Releases**, then **Offline bundle (Linux x86_64)**. Download all files under **Assets** into one folder, then join and check the parts:
+  ```bash
+  cat lighttts-offline.tar.part-* > lighttts-offline.tar
+  sha256sum -c lighttts-offline.tar.sha256     # must print: lighttts-offline.tar: OK
+  ```
+- **Command line:** with a copy of this repository and a GitHub token that can read it, one command downloads, joins and checks everything:
+  ```bash
+  GITHUB_TOKEN=<your token> scripts/download_bundle.sh ~/Downloads
+  ```
+
+**Installing it** on the offline machine:
+
+```bash
+tar -xf lighttts-offline.tar                 # creates the folder lighttts-offline
+```
+
+Then:
 
 ```bash
 cd lighttts-offline

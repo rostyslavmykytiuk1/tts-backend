@@ -221,7 +221,7 @@ On any online Linux x86_64 machine, build the bundle from the project root:
 scripts/build_offline_bundle.sh dist/lighttts-offline
 ```
 
-It holds the uv tool, a standalone Python 3.12, every package wheel (CUDA 12.6 PyTorch included), the model files and a copy of the project. Copy the folder to the offline machine and run:
+It holds the uv tool, a standalone Python 3.12, every package wheel (CUDA 12.6 PyTorch included), the model files and a copy of the project. A ready-made bundle is published as a private release of this repository, in parts under 2 GB; `GITHUB_TOKEN=<token> scripts/download_bundle.sh <folder>` downloads, joins and checks it. Copy the folder to the offline machine and run:
 
 ```bash
 dist/lighttts-offline/install.sh ~/lighttts
@@ -252,7 +252,7 @@ src/lighttts/
   utils.py          seeding, logging, TensorBoard metrics
 tests/              unit tests
 eval/               English test sentences
-scripts/            GPU machine setup, offline bundle build, install and self-test
+scripts/            GPU machine setup, offline bundle build, download, install and self-test
 data/               datasets (not in git)
 models/             model files: Vocos weights, Whisper (not in git)
 runs/               checkpoints and logs (not in git)

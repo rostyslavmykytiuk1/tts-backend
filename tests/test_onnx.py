@@ -61,7 +61,12 @@ def test_split_sentences_handles_full_width_marks_and_long_clauses():
 
 
 def test_hard_cut_keeps_combining_marks_with_their_letter():
-    text = "a" + "é" * 200  # 401 code points, no spaces
-    parts = split_sentences(text, 250)
-    assert "".join(parts) == text
-    assert all(len(p) <= 250 and not unicodedata.combining(p[0]) for p in parts)
+    # U+0301 has a combining class; U+20DD and many vowel signs have class 0 but are marks too
+    for mark in ("\u0301", "\u20dd"):
+        text = "a" + ("e" + mark) * 200  # 401 code points, no spaces
+        parts = split_sentences(text, 250)
+        assert "".join(parts) == text
+        assert all(len(p) <= 250 and not unicodedata.category(p[0]).startswith("M")
+                   for p in parts)
+    # a run of marks longer than the limit is still cut at the limit, not one by one
+    assert len(split_sentences("a" + "\u0301" * 1000, 250)) == 5

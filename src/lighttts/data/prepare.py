@@ -5,7 +5,7 @@ Columns between id and text are ignored; the last column is the text, so
 LJSpeech's `id|raw|normalized` works as is. Text must be written as spoken.
 
 Output in --out: wavs/ (resampled, trimmed, loudness-normalized), train/val/test.jsonl,
-symbols.json, mel_stats.json and report.md. Each run rewrites --out/wavs from scratch.
+symbols.json, text.json, mel_stats.json and report.md. Each run rewrites --out/wavs from scratch.
 --exclude names a file of clip IDs to leave out, one per line (clips found bad on review).
 
   python -m lighttts.data.prepare --raw data/raw/LJSpeech-1.1 --out data/ljspeech \

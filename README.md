@@ -47,9 +47,8 @@ The exported voice (`exported/ljspeech`, about 128 MB) runs on a Ryzen 5 3600 CP
 ## Setup (needs internet once)
 
 ```bash
-uv sync --extra cpu            # CPU-only PyTorch
-uv sync --extra cu126          # or: NVIDIA GPU, CUDA 12.6 PyTorch
-uv sync --extra cpu --extra eval   # add faster-whisper for transcript checks
+uv sync --extra cpu --extra eval     # CPU-only PyTorch, plus faster-whisper for checks and evaluation
+uv sync --extra cu126 --extra eval   # or: NVIDIA GPU, CUDA 12.6 PyTorch
 uv run pytest
 scripts/download_models.sh     # Vocos weights and the Whisper model, into models/
 ```
@@ -148,11 +147,11 @@ This writes to `data/mydata`:
 - `mel_stats.json`: mel mean and standard deviation for normalization
 - `report.md`: hours kept, clips dropped and why, flags worth a listen, symbol counts
 
-Read `report.md` before training. Clips found bad on review can be left out with `--exclude ids.txt` (one clip ID per line, `#` starts a comment). Each run rebuilds `data/mydata` from scratch; the raw folder is not touched. To spot-check transcripts against the audio with a local Whisper model:
+Read `report.md` before training. Clips found bad on review can be left out with `--exclude ids.txt` (one clip ID per line, `#` starts a comment). Each run rewrites `data/mydata/wavs/` and the files above; other files there are kept, and the raw folder is not touched. To spot-check transcripts against the audio with a local Whisper model (`xx`: Whisper's code for your language):
 
 ```bash
 uv run python -m lighttts.data.check_transcripts --manifest data/mydata/train.jsonl \
-    --model models/faster-whisper-large-v3-turbo --language <code> --sample 200
+    --model models/faster-whisper-large-v3-turbo --language xx --sample 200
 ```
 
 ## Configuration
@@ -237,10 +236,10 @@ The predicted mels use durations found on the real audio, so they line up frame 
 uv run python -m lighttts.evaluate --checkpoint runs/mydata/ema_0300000.pt \
     --vocoder runs/mydata_vocoder/vocoder_0100000.pt --manifest data/mydata/test.jsonl \
     --sentences my_hard_sentences.txt --whisper models/faster-whisper-large-v3-turbo \
-    --language <code> --out runs/eval_mydata
+    --language xx --out runs/eval_mydata
 ```
 
-With Whisper as the listener it compares real recordings, real recordings passed through the vocoder, and speech synthesized from text. It also measures how closely predicted mels follow the real ones when durations come from the real audio, and counts failures (skipped, repeated or garbled words) on sentence files. A good model's word error rate is at most 1.5 times that of the real recordings, with under 1% failures on ordinary sentences; very short or unusual inputs fail more often. `report.md`, `results.json` and every clip land in `--out`; listen to them as well. `eval/` holds the English sentence lists used for the English test.
+With Whisper as the listener it compares real recordings, real recordings passed through the vocoder, and speech synthesized from text. It also measures how closely predicted mels follow the real ones when durations come from the real audio, and counts failures (skipped, repeated or garbled words) on sentence files. A good model's word error rate is at most 1.5 times that of the real recordings, with under 1% failures on ordinary sentences; very short or unusual inputs fail more often. `report.md`, `results.json` and every synthesized and vocoded clip land in `--out`; listen to them as well. `eval/` holds the English sentence lists used for the English test.
 
 ## CPU inference with ONNX
 

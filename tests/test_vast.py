@@ -113,6 +113,12 @@ def test_watch_destroys_at_the_deadline_even_when_credit_lookup_fails(monkeypatc
         raise vast.VastError("no credit field")
 
     monkeypatch.setattr(vast, "get_credit", no_credit)
-    monkeypatch.setattr(vast.time, "sleep", lambda s: None)
+    sleeps = []
+
+    def sleep(seconds):  # fail instead of looping forever if the deadline is never acted on
+        sleeps.append(seconds)
+        assert len(sleeps) < 10, "watchdog kept looping without destroying"
+
+    monkeypatch.setattr(vast.time, "sleep", sleep)
     vast.main(["watch", "42", "--hours", "1"])
     assert destroyed == [42]

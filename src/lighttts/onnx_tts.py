@@ -55,8 +55,9 @@ def _cut(text: str, max_chars: int) -> list[str]:
         cut = text.rfind(" ", 0, max_chars + 1)
         if cut <= 0:  # no space: cut at the limit, but keep combining marks with their letter
             cut = max_chars
-            while cut > 1 and unicodedata.combining(text[cut]):
+            while cut > 0 and unicodedata.category(text[cut]).startswith("M"):
                 cut -= 1
+            cut = cut or max_chars  # only marks before the limit: cut there anyway
         out.append(text[:cut].strip())
         text = text[cut:].strip()
     return out + [text] if text else out

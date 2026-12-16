@@ -2,7 +2,7 @@
 
 This guide is for junior developers who will train and use the voice on an offline machine. You need basic Linux terminal skills: changing folders, running commands, editing a text file. No machine-learning background is needed; the terms used are explained in the [Glossary](#15-glossary).
 
-It takes you from a Linux machine with the NVIDIA driver installed to a trained voice that speaks any text you give it. Everything runs without internet. Follow the steps in order; each one says what to run, how long it takes, and what to check before moving on. If something goes wrong, check [Troubleshooting](#13-troubleshooting) first.
+It takes you from a Linux machine with the NVIDIA driver installed to a trained voice that speaks any text you give it. Everything runs without internet. Follow the steps in order; each one says what to run and what to check before moving on, and long ones say how long they take. If something goes wrong, check [Troubleshooting](#13-troubleshooting) first.
 
 ## Contents
 
@@ -75,7 +75,7 @@ From now on, run every command from `~/lighttts` with the environment activated:
 
 If `sha256sum` prints `FAILED`, a part was damaged in transfer: copy or download the parts again.
 
-The self-test runs with the network cut off (or, where Linux does not allow that, with web access blocked), runs the test suite, then prepares, trains, exports and synthesizes a tiny made-up dataset. If it passes, the installation is complete. You may then delete the bundle folder and the `.tar` and `.part` files.
+The self-test runs with the network cut off (or, where Linux does not allow that, with web access blocked), runs the test suite, then prepares, trains, exports and synthesizes a tiny made-up dataset. If it passes, the installation is complete. You may then delete the extracted `lighttts-offline` folder and the joined `.tar` file. Keep the `.part-*`, `.sha256` and `HOW-TO-INSTALL.txt` files if you will install the voice on other computers (Step 6).
 
 Check that the GPU is visible:
 
@@ -230,21 +230,22 @@ python -m lighttts.data.check_transcripts --manifest data/mydata/train.jsonl \
     --device cuda --compute-type float16
 ```
 
-Replace `xx` with Whisper's two-letter code for your language. To list the codes:
+Replace `xx` with Whisper's code for your language (two or three letters). To list the codes:
 
 ```bash
 python -c "from faster_whisper.tokenizer import _LANGUAGE_CODES; print(*_LANGUAGE_CODES)"
 ```
 
-If your language is not in the list, skip this check and the Whisper parts of Step 5, and rely on listening.
+If your language is not in the list, skip this check. In Step 5, still run the evaluate command (it needs a code, so use `--language en`), ignore its error rates and failures, and judge only by listening to the clips it writes.
 
 The check takes about 10 minutes on the GPU (without `--device cuda --compute-type float16` it runs on the CPU, much more slowly). Open `data/mydata/transcript_check_train.md`: clips above 10% error are listed with the text and what Whisper heard. Listen to each one. Clips tagged "probably number formatting" are usually fine.
 
-Also check the flagged clips from the report. Put their IDs, one per line, in `data/mydata/flagged_ids.txt`, collect their lines from the three manifest files, and run the same check on them:
+Also check the flagged clips from the report. Put their IDs, one per line, in `data/mydata/flagged_ids.txt`, collect their lines from the three manifest files, and run the same check on them; the result is `data/mydata/transcript_check_flagged.md`:
 
 ```bash
-grep -hwFf data/mydata/flagged_ids.txt data/mydata/train.jsonl data/mydata/val.jsonl \
-    data/mydata/test.jsonl > data/mydata/flagged.jsonl
+grep -hFf <(awk 'NF {print "{\"id\": \"" $1 "\","}' data/mydata/flagged_ids.txt) \
+    data/mydata/train.jsonl data/mydata/val.jsonl data/mydata/test.jsonl > data/mydata/flagged.jsonl
+wc -l data/mydata/flagged.jsonl     # should equal the number of IDs
 python -m lighttts.data.check_transcripts --manifest data/mydata/flagged.jsonl \
     --model models/faster-whisper-large-v3-turbo --language xx --sample 300 \
     --device cuda --compute-type float16
@@ -260,7 +261,7 @@ clip_00417
 clip_02931
 ```
 
-Then run Step 2 again, which rewrites `data/mydata` from scratch:
+Then run Step 2 again, which rewrites the clips, manifests and report in `data/mydata`:
 
 ```bash
 python -m lighttts.data.prepare --raw data/raw/mydata --out data/mydata \
@@ -309,7 +310,7 @@ To stop a run: `pkill -f lighttts.train_acoustic` (or `train_vocoder`). To resum
 
 ### When is it done
 
-The run stops at `max_steps`. You may stop earlier if the samples stop improving between snapshots; any `ema_<step>.pt` can be used in the next steps. 200k–300k steps is a good target for 20 hours of data.
+The run stops at `max_steps`. You may stop earlier if the samples stop improving between snapshots; any `ema_<step>.pt` can be used in the next steps. 200k–300k steps is a good target for 20 hours of data. To train further after it stops, run the Step 3 command again with a larger limit, for example `--set train.ckpt_every=5000 train.max_steps=400000`; it continues from `latest.pt`.
 
 The commands below use `ema_0300000.pt` and `vocoder_0050000.pt`; use the file names that exist in your `runs/` folders.
 
@@ -399,7 +400,7 @@ At synthesis time (`onnx_tts` command options, or the matching `synthesize()` ar
 
 | Option | Python argument | Default | Effect |
 | --- | --- | --- | --- |
-| `--steps` | `n_steps` | 4 | Decoder steps; 6–10 is slightly smoother and slower |
+| `--steps` | `n_steps` | 4 | Passes the acoustic model makes to draw the mel spectrogram; 6–10 is slightly smoother and slower |
 | `--temperature` | `temperature` | 0.667 | Lower (0.3–0.5) is flatter and steadier; higher is more varied |
 | `--length-scale` | `length_scale` | 1.0 | Above 1 speaks slower, below 1 faster |
 | `--seed` | `seed` | random | Fix it to get the same audio every time |
@@ -417,7 +418,7 @@ At synthesis time (`onnx_tts` command options, or the matching `synthesize()` ar
 | One word is always mispronounced | It is rare in the training text. Add recordings containing it, or write it differently (as it sounds). |
 | Numbers are skipped or wrong | Digits reached the model. Write numbers as words, in the data and in the input text. |
 | "skipping characters the model never saw" | The input contains characters missing from the training text. Rewrite them as words. |
-| Buzzy or metallic sound | Train the vocoder longer; try Step 4 and keep it only if it evaluates better. |
+| Buzzy or metallic sound | Train the vocoder longer: run its Step 3 command again with `vocoder.max_steps=100000`; it continues from its last save. Or try Step 4 and keep it only if it evaluates better. |
 | Training stopped (crash, reboot) | Run the same command again; it resumes from `latest.pt`. |
 | Disk full | Delete old `ema_<step>.pt` snapshots you do not need, and `data/mydata/gta` after Step 4. |
 
@@ -463,6 +464,7 @@ Replace the step numbers in file names (`0300000`, `0050000`) with the ones that
 - **Mel spectrogram:** a picture of sound: how much energy each pitch band has, about 94 times per second. The acoustic model draws it; the vocoder turns it into audio.
 - **Acoustic model:** the network that turns text into a mel spectrogram.
 - **Vocoder:** the network that turns a mel spectrogram into audio.
+- **Batch:** the group of clips the network learns from in one step; `batch_size` is how many. Smaller batches need less GPU memory.
 - **Step:** one update of the network on one batch of clips.
 - **Loss:** a number that measures how far the network's output is from the target; training makes it go down.
 - **Fine-tune:** continue training from existing weights instead of from zero, usually briefly and with a lower learning rate.

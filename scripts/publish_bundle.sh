@@ -48,9 +48,11 @@ if [ -z "$id" ]; then
          | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
 fi
 # Remove every earlier bundle file, so a re-publish with fewer parts leaves no stale part.
-for old in $(curl -fsS -H @"$header" "$API/releases/$id/assets?per_page=100" | python3 -c \
+# (Listed first, outside the loop, so a failed listing stops the script.)
+old_ids=$(curl -fsS -H @"$header" "$API/releases/$id/assets?per_page=100" | python3 -c \
         "import json,sys; print(' '.join(str(a['id']) for a in json.load(sys.stdin)
-         if a['name'] == 'HOW-TO-INSTALL.txt' or a['name'].startswith('lighttts-offline.tar')))"); do
+         if a['name'] == 'HOW-TO-INSTALL.txt' or a['name'].startswith('lighttts-offline.tar')))")
+for old in $old_ids; do
     curl -fsS -H @"$header" -X DELETE "$API/releases/assets/$old"
 done
 cd "$WORK"

@@ -40,8 +40,9 @@ $(cat "$BUNDLE/BUILD_INFO.txt" 2>/dev/null)
 TXT
 
 echo "== release $TAG"
+# An unknown tag gives an empty answer; then a new release is created below.
 id=$(curl -fsS -H @"$header" "$API/releases/tags/$TAG" 2>/dev/null \
-     | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])" || true)
+     | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])" 2>/dev/null || true)
 if [ -z "$id" ]; then
     body=$(python3 -c "import json,sys; print(json.dumps({'tag_name': sys.argv[1], 'name': 'Offline bundle (Linux x86_64) ' + sys.argv[1], 'body': open(sys.argv[2]).read()}))" "$TAG" "$WORK/HOW-TO-INSTALL.txt")
     id=$(curl -fsS -H @"$header" -X POST "$API/releases" -d "$body" \

@@ -53,8 +53,9 @@ class AcousticModel(nn.Module):
                 "flow": self.flow_loss(y, y_mask, mu_y)}
 
     def _align(self, mu_x, x_mask, y, y_mask) -> torch.Tensor:
-        """Alignment search on log N(y_frame; mu_symbol, I) for every symbol-frame pair."""
-        with torch.no_grad():
+        """Alignment search on log N(y_frame; mu_symbol, I) for every symbol-frame pair.
+        Always in fp32: under bf16 autocast the large terms cancel badly and move boundaries."""
+        with torch.no_grad(), torch.autocast(device_type=mu_x.device.type, enabled=False):
             mu32, y32 = mu_x.float(), y.float()
             log_prior = (-0.5 * (y32**2).sum(1).unsqueeze(1)
                          + torch.bmm(mu32.transpose(1, 2), y32)

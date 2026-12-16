@@ -67,6 +67,7 @@ class MetricWriter:
         self.writer = SummaryWriter(log_dir=str(Path(run_dir) / "tb"))
         self.log_every = log_every
         self.logger = get_logger(log_file=Path(run_dir) / "train.log")
+        self._file_handler = self.logger.handlers[-1]  # the one just added for this run
 
     def log(self, step: int, metrics: dict[str, float]) -> None:
         for key, value in metrics.items():
@@ -77,3 +78,5 @@ class MetricWriter:
 
     def close(self) -> None:
         self.writer.close()
+        self.logger.removeHandler(self._file_handler)  # so a later run logs only to its own file
+        self._file_handler.close()

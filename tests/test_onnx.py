@@ -48,3 +48,12 @@ def test_export_matches_pytorch_and_synthesizes(tmp_path, monkeypatch):
     audio = tts.synthesize("Hello there. How are you?", seed=0)
     assert audio.dtype == np.float32 and len(audio) > 0 and np.isfinite(audio).all()
     assert tts.unknown("hello #") == {"#"}
+
+
+def test_split_sentences_handles_full_width_marks_and_long_clauses():
+    cjk = "今天天气很好。" * 3  # three sentences, no spaces
+    assert len(split_sentences(cjk)) == 3
+    long = " ".join(["word"] * 80) + ", " + " ".join(["more"] * 30)
+    assert max(len(p) for p in split_sentences(long, 250)) <= 250
+    assert split_sentences('He said "stop." Then he left.') == ['He said "stop."', "Then he left."]
+    assert all(len(p) <= 250 for p in split_sentences("a" * 600, 250))

@@ -26,6 +26,7 @@ from functools import partial
 from pathlib import Path
 
 import numpy as np
+import pyloudnorm
 import soundfile as sf
 import torch
 from tqdm import tqdm
@@ -33,32 +34,53 @@ from tqdm import tqdm
 from lighttts.audio import MelSpectrogram, load_mono, normalize_loudness, resample, trim_silence
 from lighttts.config import AudioConfig, Config, load_config
 from lighttts.data import read_id_list
-from lighttts.text import build_symbols, count_characters, normalize_text, save_symbols
+from lighttts.text import (
+    build_symbols,
+    count_characters,
+    normalize_text,
+    save_symbols,
+    save_text_settings,
+)
 
 SPLITS = ("train", "val", "test")
 
 
 def read_metadata(path: Path) -> list[tuple[str, str]]:
     rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    # utf-8-sig drops a byte-order mark; split on "\n" only, since splitlines() would also
+    # break transcripts at rare Unicode separators
+    for line in path.read_text(encoding="utf-8-sig").split("\n"):
+        line = line.rstrip("\r")
         if not line.strip():
             continue
         parts = line.split("|")
         if len(parts) < 2:
             raise ValueError(f"metadata line needs `id|text`: {line[:80]!r}")
         rows.append((parts[0].strip(), parts[-1].strip()))
+    ids = [cid for cid, _ in rows]
+    seen: set[str] = set()
+    duplicates = sorted({cid for cid in ids if cid in seen or seen.add(cid)})
+    if duplicates:
+        raise ValueError(f"duplicate clip IDs in {path}: {', '.join(duplicates[:10])}")
     return rows
 
 
 def process_clip(clip_id: str, raw_dir: Path, out_dir: Path, audio_cfg: AudioConfig,
                  min_dur: float, max_dur: float) -> dict:
     torch.set_num_threads(1)
-    audio, sr = load_mono(raw_dir / "wavs" / f"{clip_id}.wav")
+    try:
+        audio, sr = load_mono(raw_dir / "wavs" / f"{clip_id}.wav")
+    except Exception:  # noqa: BLE001 - any unreadable file is reported, not fatal
+        return {"id": clip_id, "dropped": "missing or unreadable audio file"}
     result = {"id": clip_id, "source_sr": sr, "clipped": float(np.mean(np.abs(audio) >= 0.999))}
     audio = trim_silence(resample(audio, sr, audio_cfg.sample_rate), audio_cfg.sample_rate)
     result["duration"] = len(audio) / audio_cfg.sample_rate
     if not min_dur <= result["duration"] <= max_dur:
         result["dropped"] = f"duration outside {min_dur:g}-{max_dur:g} s"
+        return result
+    level = pyloudnorm.Meter(audio_cfg.sample_rate).integrated_loudness(audio)
+    if not np.isfinite(level) or level < -70:
+        result["dropped"] = "silent or nearly silent"
         return result
     audio = normalize_loudness(audio, audio_cfg.sample_rate)
     sf.write(out_dir / "wavs" / f"{clip_id}.wav", audio, audio_cfg.sample_rate, subtype="PCM_16")
@@ -76,6 +98,9 @@ def histogram(values, bins: int = 10, unit: str = "") -> list[str]:
 
 def prepare(raw_dir: Path, out_dir: Path, cfg: Config, n_val: int, n_test: int, seed: int,
             workers: int, exclude: frozenset[str] = frozenset()) -> dict:
+    raw_wavs, out_wavs = (raw_dir / "wavs").resolve(), (out_dir / "wavs").resolve()
+    if out_wavs == raw_wavs or raw_wavs.is_relative_to(out_wavs):
+        raise ValueError("--out must be a different folder from --raw: its wavs/ is rewritten")
     rows = read_metadata(raw_dir / "metadata.csv")
     texts = {cid: normalize_text(t, cfg.text.unicode_form, cfg.text.lowercase) for cid, t in rows}
     shutil.rmtree(out_dir / "wavs", ignore_errors=True)  # no stale clips from an earlier run
@@ -123,6 +148,7 @@ def prepare(raw_dir: Path, out_dir: Path, cfg: Config, n_val: int, n_test: int, 
     char_counts = count_characters(texts[r["id"]] for r in train)
     symbols = build_symbols(texts[r["id"]] for r in train)
     save_symbols(symbols, out_dir / "symbols.json")
+    save_text_settings(out_dir / "text.json", cfg.text.unicode_form, cfg.text.lowercase)
     rare = {c: n for c, n in char_counts.items() if n < 10}
     unknown = sorted({c for r in kept if split_of[r["id"]] != "train"
                       for c in texts[r["id"]] if c not in char_counts})

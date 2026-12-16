@@ -40,6 +40,12 @@ from lighttts.models.vocos import Vocos
 from lighttts.utils import MetricWriter, prepare_run_dir, set_seed, single_thread_worker
 
 
+def cosine_lr(base: float, step: int, total: int) -> float:
+    """Cosine decay from base to 0 over total steps, computed from the step alone, so a
+    resumed or extended run (larger max_steps) continues on the right curve."""
+    return base * 0.5 * (1 + math.cos(math.pi * min(step, total) / total))
+
+
 class SegmentDataset(Dataset):
     """A random fixed-length audio segment from each clip, short clips zero-padded.
 
@@ -124,10 +130,7 @@ def main(argv: list[str] | None = None) -> None:
     opt_g = torch.optim.AdamW(gen.parameters(), lr=v.learning_rate, betas=(0.8, 0.9))
     opt_d = torch.optim.AdamW([*mpd.parameters(), *mrd.parameters()], lr=v.learning_rate,
                               betas=(0.8, 0.9))
-    sched_g = torch.optim.lr_scheduler.CosineAnnealingLR(opt_g, T_max=v.max_steps)
-    sched_d = torch.optim.lr_scheduler.CosineAnnealingLR(opt_d, T_max=v.max_steps)
-    parts = {"gen": gen, "mpd": mpd, "mrd": mrd, "opt_g": opt_g, "opt_d": opt_d,
-             "sched_g": sched_g, "sched_d": sched_d}
+    parts = {"gen": gen, "mpd": mpd, "mrd": mrd, "opt_g": opt_g, "opt_d": opt_d}
     step = 0
     latest = run_dir / "latest.pt"
     if latest.exists():
@@ -135,6 +138,7 @@ def main(argv: list[str] | None = None) -> None:
         for name, part in parts.items():
             part.load_state_dict(ckpt[name])
         step = ckpt["step"]
+        set_seed(tr.seed + step)  # fresh random stream, not a replay of step 0
         log.info("resumed from %s at step %d", latest, step)
     train_set = SegmentDataset(cfg.data.train_manifest, v.segment_samples, cfg.audio, v.gta_dir)
     log.info("vocoder %s from %s on %s mels, %d training clips, device %s", tr.run_name, v.init,
@@ -143,12 +147,18 @@ def main(argv: list[str] | None = None) -> None:
     loader = DataLoader(train_set, batch_size=v.batch_size, shuffle=True, drop_last=True,
                         num_workers=cfg.data.num_workers, worker_init_fn=single_thread_worker,
                         pin_memory=device == "cuda", persistent_workers=cfg.data.num_workers > 0)
+    if len(loader) == 0:
+        raise SystemExit(f"{len(train_set)} training clips is fewer than one batch "
+                         f"(vocoder.batch_size={v.batch_size})")
     val_manifest = Path(cfg.data.val_manifest)
     val_rows = read_manifest(val_manifest)[:3]
 
     started = time.time()
     while step < v.max_steps:
         for audio, gta in loader:
+            for opt in (opt_g, opt_d):
+                for group in opt.param_groups:
+                    group["lr"] = cosine_lr(v.learning_rate, step, v.max_steps)
             audio = audio.to(device, non_blocking=True)
             mel = mel_fn(audio)  # the target the generator's output is compared with
             mel_in = gta.to(device, non_blocking=True) if v.gta_dir else mel
@@ -172,8 +182,6 @@ def main(argv: list[str] | None = None) -> None:
             opt_g.zero_grad(set_to_none=True)
             g_loss.backward()
             opt_g.step()
-            sched_g.step()
-            sched_d.step()
             step += 1
             done = step >= v.max_steps
 

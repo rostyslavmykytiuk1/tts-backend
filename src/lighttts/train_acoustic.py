@@ -26,7 +26,7 @@ from lighttts.config import load_config
 from lighttts.data.dataset import LengthBucketSampler, TTSDataset, collate
 from lighttts.models.acoustic import AcousticModel
 from lighttts.models.vocos import Vocos
-from lighttts.text import Tokenizer, intersperse, load_symbols
+from lighttts.text import Tokenizer, check_text_settings, intersperse, load_symbols
 from lighttts.utils import MetricWriter, prepare_run_dir, set_seed, single_thread_worker
 
 
@@ -76,6 +76,11 @@ def main(argv: list[str] | None = None) -> None:
     log = metrics.logger
 
     symbols = load_symbols(cfg.text.symbols_file)
+    try:
+        check_text_settings(Path(cfg.text.symbols_file).parent / "text.json",
+                            cfg.text.unicode_form, cfg.text.lowercase)
+    except ValueError as err:
+        raise SystemExit(str(err)) from err
     tokenizer = Tokenizer(symbols, cfg.text.unicode_form, cfg.text.lowercase)
     stats_file = Path(cfg.data.train_manifest).parent / "mel_stats.json"
     stats = json.loads(stats_file.read_text(encoding="utf-8"))
@@ -86,6 +91,8 @@ def main(argv: list[str] | None = None) -> None:
     train_set, val_set = dataset(cfg.data.train_manifest), dataset(cfg.data.val_manifest)
     if args.limit:
         train_set.rows = train_set.rows[: args.limit]
+    if not train_set.rows:
+        raise SystemExit(f"no training clips in {cfg.data.train_manifest}")
 
     model = AcousticModel(len(symbols), cfg, stats["mel_mean"], stats["mel_std"]).to(device)
     ema = copy.deepcopy(model).requires_grad_(False)
@@ -98,6 +105,7 @@ def main(argv: list[str] | None = None) -> None:
         ema.load_state_dict(ckpt["ema"])
         opt.load_state_dict(ckpt["optimizer"])
         step = ckpt["step"]
+        set_seed(cfg.train.seed + step)  # fresh random stream, not a replay of step 0
         log.info("resumed from %s at step %d", latest, step)
     n_params = sum(p.numel() for p in model.parameters())
     log.info("%s: %.2f M parameters, %d training clips, device %s", cfg.train.run_name,

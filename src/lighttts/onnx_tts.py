@@ -19,6 +19,7 @@ import argparse
 import json
 import re
 import time
+import warnings
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -27,30 +28,50 @@ import onnxruntime as ort
 
 from lighttts.text import Tokenizer, intersperse
 
-_SENTENCE_END = re.compile(r"(?<=[.!?;。！？])\s+|\n+")
-_CLAUSE_END = re.compile(r"(?<=[,、，])\s+")
+_CLOSERS = "\"'”’)\\]」』"  # quotes and brackets that may follow an end mark
+# Latin-style marks end a sentence only before a space; full-width marks (CJK) and other
+# scripts' marks (danda, Arabic question mark, Ethiopic full stop) end one with or without.
+_SENTENCE_END = re.compile(f"[.!?;][{_CLOSERS}]*\\s+"
+                           f"|[。！？；।؟።][{_CLOSERS}]*\\s*"
+                           "|\\n+")
+_CLAUSE_END = re.compile(",\\s+|[，、]\\s*")
+
+
+def _pieces(text: str, pattern: re.Pattern) -> list[str]:
+    """Split after each match, keeping the mark (and original spacing) with its piece."""
+    pieces, start = [], 0
+    for m in pattern.finditer(text):
+        pieces.append(text[start:m.end()])
+        start = m.end()
+    pieces.append(text[start:])
+    return [p for p in pieces if p.strip()]
+
+
+def _cut(text: str, max_chars: int) -> list[str]:
+    """Cut at the last space before the limit, or at the limit when there is no space."""
+    out = []
+    while len(text) > max_chars:
+        cut = text.rfind(" ", 0, max_chars + 1)
+        cut = cut if cut > 0 else max_chars
+        out.append(text[:cut].strip())
+        text = text[cut:].strip()
+    return out + [text] if text else out
 
 
 def split_sentences(text: str, max_chars: int = 250) -> list[str]:
-    """Split at sentence punctuation and line breaks; split overlong parts at commas, then
-    at spaces, so no part exceeds max_chars where possible."""
+    """Split at sentence ends and line breaks; split parts longer than max_chars at clause
+    marks, then at spaces, so no part exceeds max_chars."""
     parts: list[str] = []
-    for sentence in (s.strip() for s in _SENTENCE_END.split(text)):
-        if not sentence:
-            continue
+    for sentence in _pieces(text, _SENTENCE_END):
+        long = len(sentence.strip()) > max_chars
         chunk = ""
-        for piece in _CLAUSE_END.split(sentence) if len(sentence) > max_chars else [sentence]:
-            if chunk and len(chunk) + 1 + len(piece) > max_chars:
-                parts.append(chunk)
-                chunk = piece
-            else:
-                chunk = f"{chunk} {piece}".strip()
-        while len(chunk) > max_chars and " " in chunk[:max_chars]:
-            cut = chunk.rindex(" ", 0, max_chars)
-            parts.append(chunk[:cut])
-            chunk = chunk[cut + 1:]
-        if chunk:
-            parts.append(chunk)
+        for clause in _pieces(sentence, _CLAUSE_END) if long else [sentence]:
+            if chunk.strip() and len((chunk + clause).strip()) > max_chars:
+                parts += _cut(chunk.strip(), max_chars)
+                chunk = ""
+            chunk += clause
+        if chunk.strip():
+            parts += _cut(chunk.strip(), max_chars)
     return parts
 
 
@@ -130,6 +151,10 @@ class Synthesizer:
     def stream(self, text: str, n_steps: int | None = None, temperature: float | None = None,
                length_scale: float = 1.0, seed: int | None = None) -> Iterator[np.ndarray]:
         rng = np.random.default_rng(seed)
+        unknown = self.unknown(text)
+        if unknown:
+            warnings.warn(f"skipping characters the model never saw: {' '.join(sorted(unknown))}",
+                          stacklevel=2)
         for sentence in split_sentences(text):
             yield self._sentence(sentence, n_steps or self.meta["n_steps"],
                                  self.meta["temperature"] if temperature is None else temperature,
@@ -161,9 +186,6 @@ def main(argv: list[str] | None = None) -> None:
     args = p.parse_args(argv)
 
     tts = Synthesizer(args.model, args.threads)
-    unknown = tts.unknown(args.text)
-    if unknown:
-        print(f"skipping characters the model never saw: {' '.join(sorted(unknown))}")
     start = time.perf_counter()
     audio = tts.synthesize(args.text, args.steps, args.temperature, args.length_scale, args.seed)
     seconds = time.perf_counter() - start

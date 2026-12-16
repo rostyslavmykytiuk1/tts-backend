@@ -14,7 +14,11 @@ from lighttts.onnx_tts import Synthesizer
 
 
 def main() -> None:
-    tmp = Path(tempfile.mkdtemp())
+    with tempfile.TemporaryDirectory() as folder:  # removed afterwards, even on failure
+        run(Path(folder))
+
+
+def run(tmp: Path) -> None:
     raw, data = tmp / "raw", tmp / "data"
     (raw / "wavs").mkdir(parents=True)
     sr = 22050
@@ -30,7 +34,8 @@ def main() -> None:
                          f"text.symbols_file={data}/symbols.json", f"train.out_dir={tmp}/runs",
                          "train.run_name=selftest", "train.batch_size=2", "train.max_steps=2",
                          "train.eval_every=2", "train.ckpt_every=2", "data.num_workers=0"])
-    export_onnx.export(str(tmp / "runs/selftest/ema_0000002.pt"), None, tmp / "onnx")
+    errors = export_onnx.export(str(tmp / "runs/selftest/ema_0000002.pt"), None, tmp / "onnx")
+    assert max(errors.values()) <= 1e-3, f"ONNX differs from PyTorch: {errors}"
     audio = Synthesizer(tmp / "onnx").synthesize("clip number one.", seed=0)
     assert len(audio) > 0
     print("offline self-test passed: prepare, train, export and ONNX synthesis all ran offline")

@@ -167,8 +167,9 @@ def validate(cfg: Config) -> Config:
         problems.append("model.decoder.channels must list at least one width")
     if cfg.model.encoder.n_channels % cfg.model.encoder.n_heads:
         problems.append("model.encoder.n_channels must be divisible by n_heads")
-    if not 0 < cfg.data.min_duration < cfg.data.max_duration:
-        problems.append("data durations must satisfy 0 < min_duration < max_duration")
+    if not 0.5 <= cfg.data.min_duration < cfg.data.max_duration:
+        problems.append("data durations must satisfy 0.5 <= min_duration < max_duration "
+                        "(loudness measurement needs at least 0.4 s)")
     if problems:
         raise ConfigError("; ".join(problems))
     return cfg

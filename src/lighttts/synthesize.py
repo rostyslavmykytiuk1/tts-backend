@@ -36,7 +36,10 @@ def main(argv: list[str] | None = None) -> None:
     unknown = tokenizer.unknown(args.text)
     if unknown:
         print(f"skipping characters the model never saw: {' '.join(sorted(unknown))}")
-    ids = torch.tensor([intersperse(tokenizer.encode(args.text))])
+    encoded = tokenizer.encode(args.text)
+    if not encoded:
+        raise SystemExit("the text has no characters this model knows")
+    ids = torch.tensor([intersperse(encoded)])
     mel, _ = model.synthesise(ids, torch.tensor([ids.shape[1]]),
                               args.steps or cfg.model.flow.n_steps,
                               cfg.model.flow.temperature if args.temperature is None

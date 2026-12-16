@@ -38,3 +38,20 @@ def test_symbols_file_round_trip(tmp_path):
 def test_tokenizer_requires_pad_first():
     with pytest.raises(ValueError):
         Tokenizer(["a", PAD])
+
+
+def test_normalization_is_stable_when_applied_twice():
+    # lowercasing after NFC would leave j + combining caron, which NFC composes on a second pass
+    text = "J̌avad"
+    once = normalize_text(text, "NFC")
+    assert normalize_text(once, "NFC") == once
+
+
+def test_text_settings_mismatch_is_refused(tmp_path):
+    from lighttts.text import check_text_settings, save_text_settings
+
+    save_text_settings(tmp_path / "text.json", "NFC", True)
+    check_text_settings(tmp_path / "text.json", "NFC", True)
+    with pytest.raises(ValueError, match="prepared with text settings"):
+        check_text_settings(tmp_path / "text.json", "NFD", True)
+    check_text_settings(tmp_path / "missing.json", "NFD", False)  # older datasets: no check

@@ -18,9 +18,19 @@ def test_hourly_cost_adds_storage():
     assert vast.hourly_cost(OFFER, 40) == pytest.approx(0.17 + 40 * 0.867 / 730)
 
 
-def test_estimate_adds_download_traffic():
-    est = vast.estimate_cost(OFFER, hours=10, disk_gb=40)
-    assert est == pytest.approx(vast.hourly_cost(OFFER, 40) * 10 + vast.DOWNLOAD_GB * 0.0156)
+def test_estimate_adds_traffic_both_ways():
+    offer = {**OFFER, "inet_up_cost": 0.02}
+    est = vast.estimate_cost(offer, hours=10, disk_gb=40)
+    assert est == pytest.approx(vast.hourly_cost(offer, 40) * 10 + vast.DOWNLOAD_GB * 0.0156
+                                + vast.UPLOAD_GB * 0.02)
+
+
+def test_missing_fields_are_errors_not_zero_or_empty(monkeypatch):
+    monkeypatch.setattr(vast, "request", lambda *a, **k: {})
+    with pytest.raises(vast.VastError):
+        vast.get_credit()
+    with pytest.raises(vast.VastError):
+        vast.list_instances()
 
 
 def test_budget_guard():

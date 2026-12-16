@@ -65,3 +65,16 @@ def test_encoder_works_when_the_rotary_width_is_odd():
     model = AcousticModel(n_vocab=50, cfg=cfg)
     mu, logw, _ = model.encoder(torch.randint(1, 50, (2, 7)), torch.tensor([7, 5]))
     assert mu.shape == (2, 100, 7) and logw.shape == (2, 1, 7)
+
+
+def test_alignment_is_the_same_under_bf16_autocast(model):
+    """The log-prior terms cancel badly in bf16; alignment must stay in fp32."""
+    model.eval()
+    torch.manual_seed(2)
+    x, x_lengths, y, y_lengths = batch(model)
+    mu_x, _, x_mask = model.encoder(x, x_lengths)
+    y_mask = (torch.arange(y.shape[-1])[None, :] < y_lengths[:, None]).unsqueeze(1).float()
+    plain = model._align(mu_x, x_mask, y, y_mask)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        mixed = model._align(mu_x, x_mask, y, y_mask)
+    assert torch.equal(plain, mixed)

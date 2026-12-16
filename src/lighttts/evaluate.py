@@ -71,7 +71,10 @@ class Evaluator:
 
     @torch.no_grad()
     def synthesize(self, text: str) -> np.ndarray:
-        ids = torch.tensor([intersperse(self.tokenizer.encode(text))], device=self.device)
+        encoded = self.tokenizer.encode(text)
+        if not encoded:  # nothing the model knows: count it as a failure, not a crash
+            return np.zeros(0, dtype=np.float32)
+        ids = torch.tensor([intersperse(encoded)], device=self.device)
         self._sync()
         start = time.perf_counter()
         mel, _ = self.model.synthesise(ids, torch.tensor([ids.shape[1]], device=self.device),
@@ -89,6 +92,8 @@ class Evaluator:
         return self.vocoder(mel)[0, : len(wav)].float().cpu().numpy()
 
     def score(self, text: str, wav: np.ndarray) -> dict:
+        if len(wav) == 0:
+            return {"heard": "", "cer": 1.0, "wer": 1.0, "numbers_as_digits": False}
         segments, _ = self.whisper.transcribe(resample(wav, self.sr, 16000), language=self.language)
         heard = " ".join(s.text.strip() for s in segments)
         return {"heard": heard, "cer": char_error_rate(text, heard),
@@ -158,8 +163,9 @@ def main(argv: list[str] | None = None) -> None:
         summary = {kind: {"wer": mean([i[kind]["wer"] for i in items]),
                           "cer": mean([i[kind]["cer"] for i in items])}
                    for kind in ("real", "vocoded", "synth")}
-        summary["wer_ratio_synth_to_real"] = summary["synth"]["wer"] / max(summary["real"]["wer"],
-                                                                         1e-9)
+        for rate in ("wer", "cer"):  # undefined when the real recordings had no errors at all
+            real = summary["real"][rate]
+            summary[f"{rate}_ratio_synth_to_real"] = summary["synth"][rate] / real if real else None
         summary["aligned_mel_l1"] = aligned
         summary["length_ratio_synth_to_real"] = (sum(i["seconds_synth"] for i in items)
                                                  / sum(i["seconds_real"] for i in items))
@@ -169,8 +175,13 @@ def main(argv: list[str] | None = None) -> None:
         for kind, name in (("real", "Real recordings"), ("vocoded", "Real, through the vocoder"),
                            ("synth", "Synthesized from text")):
             lines.append(f"| {name} | {summary[kind]['wer']:.1%} | {summary[kind]['cer']:.1%} |")
-        lines += ["", f"- Synthesized word error rate is {summary['wer_ratio_synth_to_real']:.2f}"
-                  " times that of real recordings (target: at most 1.5).",
+        def ratio(name: str) -> str:
+            value = summary[f"{name}_ratio_synth_to_real"]
+            return "n/a (real recordings had no errors)" if value is None else f"{value:.2f}"
+
+        lines += ["", "- Synthesized error rate relative to real recordings (target: at most "
+                  f"1.5): words {ratio('wer')}, characters {ratio('cer')}. For languages "
+                  "written without spaces between words, use the character figure.",
                   f"- Predicted vs real log mel with real durations: mean error {aligned:.3f}.",
                   f"- Synthesized speech is {summary['length_ratio_synth_to_real']:.2f} times "
                   "as long as the real recordings.", "", "Worst synthesized clips:", ""]
@@ -181,7 +192,10 @@ def main(argv: list[str] | None = None) -> None:
 
     results["sentences"] = {}
     for path in args.sentences:
-        texts = [t for t in path.read_text(encoding="utf-8").splitlines() if t.strip()]
+        texts = [t for t in path.read_text(encoding="utf-8-sig").splitlines() if t.strip()]
+        if not texts:
+            lines += [f"## {path}", "", "- No sentences in this file.", ""]
+            continue
         (args.out / path.stem).mkdir(exist_ok=True)
         items = []
         for n, text in enumerate(texts):

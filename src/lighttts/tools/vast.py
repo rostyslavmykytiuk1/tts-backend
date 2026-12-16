@@ -13,6 +13,7 @@ The API key comes from the VAST_API_KEY environment variable and is never stored
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import subprocess
@@ -26,7 +27,8 @@ from pathlib import Path
 
 API = "https://console.vast.ai/api"
 HOURS_PER_MONTH = 730.0
-DOWNLOAD_GB = 10.0  # assumed traffic per rental: dataset, packages, checkpoints
+DOWNLOAD_GB = 10.0  # assumed traffic into the instance: dataset, packages
+UPLOAD_GB = 10.0  # assumed traffic out of it: checkpoints, samples, bundle
 
 
 class VastError(RuntimeError):
@@ -57,7 +59,12 @@ def request(method: str, path: str, params: dict | None = None, body: dict | Non
         raise VastError(f"{method} {path}: HTTP {err.code} {detail}") from err
     except urllib.error.URLError as err:
         raise VastError(f"{method} {path}: {err.reason}") from err
-    return json.loads(raw) if raw else {}
+    except (OSError, http.client.HTTPException) as err:  # dropped connections, timeouts
+        raise VastError(f"{method} {path}: {err!r}") from err
+    try:
+        return json.loads(raw) if raw else {}
+    except ValueError as err:
+        raise VastError(f"{method} {path}: response is not JSON") from err
 
 
 # ------------------------------------------------------------ cost logic
@@ -82,8 +89,10 @@ def hourly_cost(offer: dict, disk_gb: float) -> float:
 
 
 def estimate_cost(offer: dict, hours: float, disk_gb: float) -> float:
-    """Upper bound for one rental: hourly cost over its length, plus download traffic."""
-    return hourly_cost(offer, disk_gb) * hours + DOWNLOAD_GB * (offer.get("inet_down_cost") or 0.0)
+    """Upper bound for one rental: hourly cost over its length, plus traffic both ways."""
+    return (hourly_cost(offer, disk_gb) * hours
+            + DOWNLOAD_GB * (offer.get("inet_down_cost") or 0.0)
+            + UPLOAD_GB * (offer.get("inet_up_cost") or 0.0))
 
 
 def budget_problems(estimate: float, budget: float, credit: float, reserve: float) -> list[str]:
@@ -136,7 +145,10 @@ def accrued_cost(instance: dict, now: float) -> float:
 
 
 def get_credit() -> float:
-    return float(request("GET", "/users/current/").get("credit") or 0.0)
+    data = request("GET", "/users/current/")
+    if "credit" not in data:  # never read a missing value as zero credit
+        raise VastError("account response has no credit field")
+    return float(data["credit"])
 
 
 def search_offers(f: OfferFilter) -> list[dict]:
@@ -165,11 +177,16 @@ def create_instance(offer_id: int, image: str, disk_gb: float) -> int:
 
 
 def list_instances() -> list[dict]:
-    return request("GET", "/instances/").get("instances", [])
+    data = request("GET", "/instances/")
+    if not isinstance(data.get("instances"), list):  # an error is not "no instances"
+        raise VastError("instance list response has no instances field")
+    return data["instances"]
 
 
 def destroy_instance(instance_id: int) -> None:
-    request("DELETE", f"/instances/{instance_id}/")
+    data = request("DELETE", f"/instances/{instance_id}/")
+    if data and data.get("success") is False:
+        raise VastError(f"destroy {instance_id} failed: {data}")
 
 
 # ------------------------------------------------------------ commands
@@ -245,13 +262,19 @@ def cmd_destroy(args) -> None:
 
 
 def cmd_watch(args) -> None:
+    """Runs until the instance is confirmed gone; any error only delays the next check."""
     started = time.time()
+    destroying = False
     while True:
         try:
             match = [i for i in list_instances() if int(i["id"]) == args.instance_id]
             if not match:
                 print(f"{time.ctime()} instance {args.instance_id} is gone; exiting", flush=True)
                 return
+            if destroying:  # destroy was sent but the instance is still listed: send again
+                destroy_instance(args.instance_id)
+                time.sleep(60)
+                continue
             deadline = float(match[0].get("start_date") or started) + args.hours * 3600
             credit = get_credit()
             print(f"{time.ctime()} status={match[0].get('actual_status')} credit=${credit:.2f} "
@@ -262,11 +285,12 @@ def cmd_watch(args) -> None:
             elif credit < args.reserve:
                 reason = f"credit ${credit:.2f} below reserve ${args.reserve:.2f}"
             if reason:
+                destroying = True
                 destroy_instance(args.instance_id)
-                print(f"{time.ctime()} destroyed: {reason}", flush=True)
-                return
-        except VastError as err:
-            print(f"{time.ctime()} API error: {err}", flush=True)
+                print(f"{time.ctime()} destroy sent: {reason}; waiting until it is gone",
+                      flush=True)
+        except Exception as err:  # noqa: BLE001 - the watchdog must never die
+            print(f"{time.ctime()} error, retrying in 60 s: {err!r}", flush=True)
         time.sleep(60)
 
 

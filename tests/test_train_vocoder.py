@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 import torch
 from test_prepare import write_clip
 
@@ -47,6 +48,9 @@ def test_train_resume_and_load(tmp_path):
     train_vocoder.main([*args, "vocoder.max_steps=3"])
     assert torch.load(run / "latest.pt", weights_only=True)["step"] == 3
 
+    with pytest.raises(SystemExit, match="fewer than one batch"):  # 4 clips, batch of 64
+        train_vocoder.main([*args, "train.run_name=voc_small", "vocoder.batch_size=64"])
+
     cfg = load_config()
     vocos = Vocos(cfg.audio, cfg.vocoder)
     vocos.load(run / "vocoder_0000002.pt")
@@ -88,3 +92,11 @@ def test_export_aligned_mels_and_train_vocoder_on_them(tmp_path):
                         "vocoder.batch_size=2", "vocoder.segment_samples=8192",
                         f"vocoder.gta_dir={data}/gta", "vocoder.max_steps=1"])
     assert torch.load(runs / "voc_gta" / "latest.pt", weights_only=True)["step"] == 1
+
+
+def test_cosine_learning_rate_follows_the_step_and_extends_cleanly():
+    assert train_vocoder.cosine_lr(1.0, 0, 100) == 1.0
+    assert abs(train_vocoder.cosine_lr(1.0, 50, 100) - 0.5) < 1e-9
+    assert train_vocoder.cosine_lr(1.0, 100, 100) == 0.0
+    # a finished 100-step run extended to 150 steps continues from a nonzero rate
+    assert train_vocoder.cosine_lr(1.0, 100, 150) > 0.2

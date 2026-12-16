@@ -32,6 +32,7 @@ uv sync --extra cpu            # CPU-only PyTorch
 uv sync --extra cu126          # or: NVIDIA GPU, CUDA 12.6 PyTorch
 uv sync --extra cpu --extra eval   # add faster-whisper for transcript checks
 uv run pytest
+scripts/download_models.sh     # Vocos weights and the Whisper model, into models/
 ```
 
 ## Your training data
@@ -86,8 +87,11 @@ The model reads characters, so it learns exactly what the text shows.
 Put the clips in a folder with `wavs/` and `metadata.csv`, one line per clip: `id|text`. The last column is used as the text, so extra columns in between are ignored.
 
 ```bash
-uv run python -m lighttts.data.prepare --raw path/to/dataset --out data/mydata
+uv run python -m lighttts.data.prepare --raw path/to/dataset --out data/mydata \
+    --config configs/base.yaml configs/mydata.yaml
 ```
+
+The config's `text` settings (lowercase, Unicode form) and clip-length limits apply here, and the dataset records the text settings in `text.json`: training refuses a config that disagrees, so prepare again after changing them.
 
 This writes to `data/mydata`:
 
@@ -101,7 +105,7 @@ Read `report.md` before training. Clips found bad on review can be left out with
 
 ```bash
 uv run python -m lighttts.data.check_transcripts --manifest data/mydata/train.jsonl \
-    --model models/faster-whisper-small --language en --sample 200
+    --model models/faster-whisper-large-v3-turbo --language en --sample 200
 ```
 
 ## Configuration
@@ -235,15 +239,18 @@ On any online Linux x86_64 machine, build the bundle from the project root:
 scripts/build_offline_bundle.sh dist/lighttts-offline
 ```
 
-It holds the uv tool, a standalone Python 3.12, every package wheel (CUDA 12.6 PyTorch included), the model files and a copy of the project. A ready-made bundle is published as a private release of this repository, in parts under 2 GB; `GITHUB_TOKEN=<token> scripts/download_bundle.sh <folder>` downloads, joins and checks it. Copy the folder to the offline machine and run:
+It holds the uv tool, a standalone Python 3.12, every package wheel (CUDA 12.6 PyTorch included), the model files and a copy of the project. A ready-made bundle is published as a private release of this repository, in parts under 2 GB (about 5.9 GB in all); `GITHUB_TOKEN=<token> scripts/download_bundle.sh <folder>` downloads the parts and checks them. `scripts/publish_bundle.sh` makes such a release from a built bundle. Copy the parts, the `.sha256` file and `HOW-TO-INSTALL.txt` to the offline machine and run:
 
 ```bash
-dist/lighttts-offline/install.sh ~/lighttts
+cat lighttts-offline.tar.part-* > lighttts-offline.tar
+sha256sum -c lighttts-offline.tar.sha256
+tar -xf lighttts-offline.tar
+lighttts-offline/install.sh ~/lighttts
 cd ~/lighttts && scripts/offline_selftest.sh
 source .venv/bin/activate      # then use python -m lighttts.... instead of uv run
 ```
 
-The self-test blocks every network route, runs the tests, then prepares, trains, exports and synthesizes a tiny dataset.
+(For a bundle you built yourself, run `dist/lighttts-offline/install.sh ~/lighttts` directly.) The self-test cuts the network where the system allows it, otherwise blocks web access; it runs the tests, then prepares, trains, exports and synthesizes a tiny dataset.
 
 ## Layout
 

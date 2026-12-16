@@ -20,6 +20,7 @@ PY=$(ls -d "$TARGET"/.tools/python/cpython-3.12.*/bin/python3.12 | head -1)
 UV="$TARGET/.tools/uv"
 
 cd "$TARGET"
+mkdir -p data/raw runs exported  # where recordings, training output and voices go
 rm -rf .venv
 "$UV" venv --quiet --python "$PY" .venv
 "$UV" pip install --quiet --python .venv/bin/python --offline --no-index \

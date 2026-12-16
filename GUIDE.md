@@ -11,8 +11,8 @@ It takes you from an empty machine to a trained voice that speaks any text you g
 3. [Install from the offline bundle](#3-install-from-the-offline-bundle)
 4. [Folder layout: where everything goes](#4-folder-layout-where-everything-goes)
 5. [Your recordings: what kind and how much](#5-your-recordings-what-kind-and-how-much)
-6. [Step 1: prepare the dataset](#6-step-1-prepare-the-dataset)
-7. [Step 2: write the experiment config](#7-step-2-write-the-experiment-config)
+6. [Step 1: write the experiment config](#6-step-1-write-the-experiment-config)
+7. [Step 2: prepare the dataset](#7-step-2-prepare-the-dataset)
 8. [Step 3: train the vocoder and the acoustic model](#8-step-3-train-the-vocoder-and-the-acoustic-model)
 9. [Step 4: fine-tune the vocoder on the model's predictions](#9-step-4-fine-tune-the-vocoder-on-the-models-predictions)
 10. [Step 5: evaluate](#10-step-5-evaluate)
@@ -29,7 +29,7 @@ A text-to-speech system has two networks:
 - The **acoustic model** (about 18 M parameters) reads text, one character at a time, and draws a *mel spectrogram*: a picture of the sound over time. It learns how long each character lasts and what it sounds like.
 - The **vocoder** (Vocos, 13.5 M parameters) turns that picture into audio you can hear, at 24 kHz.
 
-You train both on your recordings. The acoustic model always starts from zero. The vocoder starts from ready-made weights that model sound in general (not any language) and adapts to your speaker. The finished voice runs on an ordinary CPU, about 18 times faster than real time.
+You train both on your recordings. The acoustic model always starts from zero. The vocoder starts from ready-made weights that model sound in general (not any language) and adapts to your speaker. The finished voice runs on an ordinary CPU, about 17 times faster than real time.
 
 The model reads characters, not words or dictionary pronunciations. So it works for any language and needs no language rules, but it learns pronunciation only from your recordings. Good transcripts matter a lot.
 
@@ -46,45 +46,43 @@ Expected training time for about 20 hours of recordings on one RTX 3090: roughly
 
 ## 3. Install from the offline bundle
 
-The bundle is one file, `lighttts-offline.tar` (about 5.4 GB). It contains Python, every package, the model files and this project.
+The bundle is about 5.9 GB. It contains Python, every package, the model files and this project. It comes as three parts of under 2 GB each, so the parts fit on any USB drive (a single file over 4 GB does not fit on the common FAT32 format).
 
-**Getting it** (on any computer with internet, then carry it to the offline machine, for example on a USB drive):
+**Getting it,** on any computer with internet:
 
-- **Browser:** log in to GitHub, open the `tts-backend` repository, then **Releases**, then **Offline bundle (Linux x86_64)**. Download all files under **Assets** into one folder, then join and check the parts:
+- **Browser:** log in to GitHub, open the `tts-backend` repository, then **Releases**, and open the newest **Offline bundle**. Download every file under **Assets** into one folder.
+- **Command line:** with a copy of this repository and a GitHub token that can read it, one command downloads the parts and checks them:
   ```bash
-  cat lighttts-offline.tar.part-* > lighttts-offline.tar
-  sha256sum -c lighttts-offline.tar.sha256     # must print: lighttts-offline.tar: OK
-  ```
-- **Command line:** with a copy of this repository and a GitHub token that can read it, one command downloads, joins and checks everything:
-  ```bash
-  GITHUB_TOKEN=<your token> scripts/download_bundle.sh ~/Downloads
+  GITHUB_TOKEN=<your token> scripts/download_bundle.sh ~/Downloads/lighttts-bundle
   ```
 
-**Installing it** on the offline machine:
+Carry the whole folder (the `.part-0`, `.part-1`, `.part-2`, `.sha256` and `HOW-TO-INSTALL.txt` files) to the offline machine.
+
+**Installing it** on the offline machine, inside that folder:
 
 ```bash
+cat lighttts-offline.tar.part-* > lighttts-offline.tar
+sha256sum -c lighttts-offline.tar.sha256     # must print: lighttts-offline.tar: OK
 tar -xf lighttts-offline.tar                 # creates the folder lighttts-offline
-```
-
-Then:
-
-```bash
 cd lighttts-offline
-./install.sh ~/lighttts           # installs into ~/lighttts; takes a few minutes
+./install.sh ~/lighttts                      # installs into ~/lighttts; takes a few minutes
 cd ~/lighttts
-scripts/offline_selftest.sh       # about 3 minutes; must end with "offline self-test passed"
-source .venv/bin/activate         # do this in every new terminal before running commands
+scripts/offline_selftest.sh                  # about 3 minutes; must end with "offline self-test passed"
+source .venv/bin/activate                    # do this in every new terminal before running commands
 ```
 
-The self-test blocks all network access, runs the test suite, then prepares, trains, exports and synthesizes a tiny made-up dataset. If it passes, the installation is complete. You may delete the `lighttts-offline` folder afterwards.
+If `sha256sum` prints `FAILED`, a part was damaged in transfer: copy or download the parts again.
+
+The self-test runs with the network cut off (or, where Linux does not allow that, with web access blocked), runs the test suite, then prepares, trains, exports and synthesizes a tiny made-up dataset. If it passes, the installation is complete. You may then delete the bundle folder and the `.tar` and `.part` files.
 
 Check that the GPU is visible:
 
 ```bash
-python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+python -c "import torch; print(torch.cuda.is_available())"
+python -c "import torch; print(torch.cuda.get_device_name(0))"
 ```
 
-It must print `True` and the GPU name. If it prints `False`, see [Troubleshooting](#13-troubleshooting).
+The first must print `True`, the second the GPU name. If the first prints `False`, see [Troubleshooting](#13-troubleshooting).
 
 Try the ready-made English demo voice to hear what the system does:
 
@@ -99,10 +97,10 @@ All commands in this guide are run from `~/lighttts` with the environment activa
 
 ```
 ~/lighttts/
-  data/raw/mydata/        YOUR recordings go here (Step 1 input)
+  data/raw/mydata/        YOUR recordings go here (Step 2 input)
     wavs/                   one .wav file per clip
     metadata.csv            one line per clip: id|text
-  data/mydata/            prepared dataset, written by Step 1 (do not edit by hand)
+  data/mydata/            prepared dataset, written by Step 2 (do not edit by hand)
   configs/                settings: base.yaml (defaults) and one file per experiment
   runs/                   training output: checkpoints, logs, audio samples
   exported/               finished voices for CPU use (Step 6)
@@ -175,55 +173,7 @@ data/raw/mydata/wavs/clip_00002.wav
 data/raw/mydata/metadata.csv
 ```
 
-## 6. Step 1: prepare the dataset
-
-```bash
-python -m lighttts.data.prepare --raw data/raw/mydata --out data/mydata
-```
-
-Takes a minute or two. It converts every clip to 24 kHz mono, trims silence at both ends to 0.1 s, evens out loudness, drops clips outside 1–15 s, splits off 100 clips for validation and 100 for testing, and builds the list of characters the model will know.
-
-### Read the report before going on
-
-Open `data/mydata/report.md`. Check:
-
-- **Kept hours:** should be close to what you recorded. Many dropped clips mean something is wrong with lengths or files.
-- **Flags:** clips worth a listen. "Speaking rate 3+ standard deviations" often means the text does not match the audio. "Digits in text" means numbers were not written as words: fix those transcripts.
-- **Symbols:** every character the model will know. Characters "seen fewer than 10 times" are learned badly; fix typos or rewrite them as spoken words. "In val/test but not in training text" should say *none*.
-
-### Check transcripts against the audio (recommended)
-
-Whisper, a speech recognizer included in the bundle, listens to a random sample and compares what it hears with your text:
-
-```bash
-python -m lighttts.data.check_transcripts --manifest data/mydata/train.jsonl \
-    --model models/faster-whisper-large-v3-turbo --language xx --sample 300
-```
-
-Replace `xx` with Whisper's two-letter code for your language. This takes about 10 minutes on the GPU. Open `data/mydata/transcript_check_train.md`: clips above 10% error are listed with the text and what Whisper heard. Listen to each one. Clips tagged "probably number formatting" are usually fine.
-
-Also check the flagged clips from the report: copy their lines from `train.jsonl` into a file such as `data/mydata/flagged.jsonl` and run the same command with `--manifest data/mydata/flagged.jsonl`.
-
-### Fix or exclude bad clips
-
-Fix transcripts in `data/raw/mydata/metadata.csv`, or list clips to leave out, one ID per line, in a file:
-
-```
-# configs/mydata_exclude.txt: audio has words the transcript lacks
-clip_00417
-clip_02931
-```
-
-Then run Step 1 again, which rewrites `data/mydata` from scratch:
-
-```bash
-python -m lighttts.data.prepare --raw data/raw/mydata --out data/mydata \
-    --exclude configs/mydata_exclude.txt
-```
-
-Repeat until the report looks clean. Time spent here saves days of training on bad data.
-
-## 7. Step 2: write the experiment config
+## 6. Step 1: write the experiment config
 
 Create `configs/mydata.yaml`:
 
@@ -244,6 +194,58 @@ data:
 
 `configs/base.yaml` holds every other setting with good defaults. Do not edit it; override settings in your own file or on the command line with `--set` (see [Settings you may change](#12-settings-you-may-change)).
 
+The `text` settings (lowercase, Unicode form) and the clip-length limits take effect when the dataset is prepared in Step 2, so set them here first. If you change them later, run Step 2 again: training refuses a dataset prepared with different text settings.
+
+## 7. Step 2: prepare the dataset
+
+```bash
+python -m lighttts.data.prepare --raw data/raw/mydata --out data/mydata \
+    --config configs/base.yaml configs/mydata.yaml
+```
+
+Takes a minute or two. It converts every clip to 24 kHz mono, trims silence at both ends to 0.1 s, evens out loudness, and drops clips that are outside 1–15 s, silent, unreadable, or have more text than their length allows. It then splits off 100 clips for validation and 100 for testing, and builds the list of characters the model will know. `--out` must be a different folder from `--raw`.
+
+### Read the report before going on
+
+Open `data/mydata/report.md`. Check:
+
+- **Kept hours:** should be close to what you recorded. Many dropped clips mean something is wrong with lengths or files.
+- **Flags:** clips worth a listen. "Speaking rate 3+ standard deviations" often means the text does not match the audio. "Digits in text" means numbers were not written as words: fix those transcripts.
+- **Symbols:** every character the model will know. Characters "seen fewer than 10 times" are learned badly; fix typos or rewrite them as spoken words. "In val/test but not in training text" should say *none*.
+
+### Check transcripts against the audio (recommended)
+
+Whisper, a speech recognizer included in the bundle, listens to a random sample and compares what it hears with your text:
+
+```bash
+python -m lighttts.data.check_transcripts --manifest data/mydata/train.jsonl \
+    --model models/faster-whisper-large-v3-turbo --language xx --sample 300 \
+    --device cuda --compute-type float16
+```
+
+Replace `xx` with Whisper's two-letter code for your language. This takes about 10 minutes on the GPU (without `--device cuda --compute-type float16` it runs on the CPU, much more slowly). Open `data/mydata/transcript_check_train.md`: clips above 10% error are listed with the text and what Whisper heard. Listen to each one. Clips tagged "probably number formatting" are usually fine.
+
+Also check the flagged clips from the report: copy their lines from `train.jsonl` into a file such as `data/mydata/flagged.jsonl` and run the same command with `--manifest data/mydata/flagged.jsonl`.
+
+### Fix or exclude bad clips
+
+Fix transcripts in `data/raw/mydata/metadata.csv`, or list clips to leave out, one ID per line, in a file:
+
+```
+# configs/mydata_exclude.txt: audio has words the transcript lacks
+clip_00417
+clip_02931
+```
+
+Then run Step 2 again, which rewrites `data/mydata` from scratch:
+
+```bash
+python -m lighttts.data.prepare --raw data/raw/mydata --out data/mydata \
+    --config configs/base.yaml configs/mydata.yaml --exclude configs/mydata_exclude.txt
+```
+
+Repeat until the report looks clean. Time spent here saves days of training on bad data.
+
 ## 8. Step 3: train the vocoder and the acoustic model
 
 The two trainings are independent. On a 24 GB GPU, run them **at the same time** in two terminals. On a 12–16 GB GPU, run them one after the other.
@@ -251,10 +253,12 @@ The two trainings are independent. On a 24 GB GPU, run them **at the same time**
 Long runs should survive a closed terminal, so start them with `nohup`:
 
 ```bash
+mkdir -p runs   # install.sh creates it; this is a harmless safety net
+
 # Terminal 1: vocoder, adapting the ready-made weights to your speaker (about 6 h)
 nohup python -m lighttts.train_vocoder --config configs/base.yaml configs/mydata.yaml \
     --set train.run_name=mydata_vocoder vocoder.max_steps=50000 train.eval_every=10000 \
-    > runs/mydata_vocoder.out 2>&1 &
+          train.ckpt_every=5000 > runs/mydata_vocoder.out 2>&1 &
 
 # Terminal 2: acoustic model, from zero (about 17-23 h for 300k steps)
 nohup python -m lighttts.train_acoustic --config configs/base.yaml configs/mydata.yaml \
@@ -312,7 +316,7 @@ python -m lighttts.evaluate --checkpoint runs/mydata/ema_0300000.pt \
 
 Open `runs/eval_mydata/report.md`:
 
-- **Word error rate:** synthesized speech should be at most 1.5 times the rate for the real recordings of the same sentences. Whisper also makes mistakes on real speech, which is why the comparison is to real recordings, not to zero.
+- **Error rates:** synthesized speech should be at most 1.5 times the rate for the real recordings of the same sentences. Whisper also makes mistakes on real speech, which is why the comparison is to real recordings, not to zero. For languages written without spaces between words, judge by the character error rate.
 - **Failures:** sentences where Whisper heard something quite different. A few one-word sentences failing is normal; failures on long sentences point to data problems.
 - **Listen** to `runs/eval_mydata/synth/` and to your sentences' folder. Listening is the final judge.
 
@@ -360,9 +364,10 @@ Change settings with `--set key=value` after the `--config` files, or in your `c
 | `train.eval_every` | 25000 | How often samples and `ema_<step>.pt` are written |
 | `train.ckpt_every` | 10000 | How often `latest.pt` is saved; 5000 loses less on a crash |
 | `data.num_workers` | 4 | Raise to 6–8 if the GPU is not near 100% busy |
-| `vocoder.batch_size` | 16 | Lower to 8 on a small GPU |
+| `vocoder.batch_size` | 16 | Lower to 8 on a small GPU, or if the vocoder runs out of memory |
 | `vocoder.max_steps` | 100000 | 30k–50k is usually enough when starting from the ready-made weights |
-| `text.unicode_form` | NFC | NFD splits characters built from several parts; try it if your script has many combined characters |
+| `text.unicode_form` | NFC | NFD splits characters built from several parts; try it if your script has many combined characters. Set it before Step 2 and prepare again after changing it |
+| `text.lowercase` | true | Set to false only if your script's capitals sound different; prepare again after changing it |
 
 At synthesis time (`onnx_tts` options or `synthesize()` arguments):
 
@@ -378,7 +383,8 @@ At synthesis time (`onnx_tts` options or `synthesize()` arguments):
 | Problem | Likely cause and fix |
 | --- | --- |
 | `torch.cuda.is_available()` prints `False` | The NVIDIA driver is missing or older than 560. Check with `nvidia-smi`. |
-| `CUDA out of memory` | Another job uses the GPU, or the GPU is small: `--set train.batch_size=16`, and run the two trainings one after the other. |
+| `CUDA out of memory` | Another job uses the GPU, or the GPU is small: `--set train.batch_size=16` for the acoustic model, `--set vocoder.batch_size=8` for the vocoder, and run the two trainings one after the other. |
+| "was prepared with text settings ... but the config asks for ..." | The dataset and the config disagree on `text.unicode_form` or `text.lowercase`. Prepare again with your config (Step 2). |
 | Training is slow and the GPU is not near 100% | The CPU cannot feed it: `--set data.num_workers=8`. |
 | Samples mumble, skip or repeat words | Transcripts do not match the audio. Run the Whisper check and fix or exclude clips. |
 | One word is always mispronounced | It is rare in the training text. Add recordings containing it, or write it differently (as it sounds). |
@@ -391,21 +397,31 @@ At synthesis time (`onnx_tts` options or `synthesize()` arguments):
 ## 14. Command cheat sheet
 
 ```bash
-source .venv/bin/activate                                        # every new terminal
-python -m lighttts.data.prepare --raw data/raw/mydata --out data/mydata [--exclude FILE]
+source .venv/bin/activate          # every new terminal; run everything from ~/lighttts
+C="--config configs/base.yaml configs/mydata.yaml"
+
+python -m lighttts.data.prepare --raw data/raw/mydata --out data/mydata $C [--exclude FILE]
 python -m lighttts.data.check_transcripts --manifest data/mydata/train.jsonl \
-    --model models/faster-whisper-large-v3-turbo --language xx --sample 300
-python -m lighttts.train_vocoder --config configs/base.yaml configs/mydata.yaml --set train.run_name=mydata_vocoder
-python -m lighttts.train_acoustic --config configs/base.yaml configs/mydata.yaml
-python -m lighttts.export_gta --checkpoint runs/mydata/ema_N.pt --manifest data/mydata/train.jsonl data/mydata/val.jsonl --out data/mydata/gta
-python -m lighttts.train_vocoder ... --set vocoder.gta_dir=data/mydata/gta vocoder.pretrained_dir=runs/mydata_vocoder/vocoder_N.pt
-python -m lighttts.evaluate --checkpoint ... --vocoder ... --manifest data/mydata/test.jsonl --whisper models/faster-whisper-large-v3-turbo --language xx --out runs/eval_mydata
-python -m lighttts.export_onnx --checkpoint ... --vocoder ... --out exported/mydata
+    --model models/faster-whisper-large-v3-turbo --language xx --sample 300 \
+    --device cuda --compute-type float16
+python -m lighttts.train_vocoder $C --set train.run_name=mydata_vocoder \
+    vocoder.max_steps=50000 train.eval_every=10000 train.ckpt_every=5000
+python -m lighttts.train_acoustic $C --set train.ckpt_every=5000
+python -m lighttts.export_gta --checkpoint runs/mydata/ema_0300000.pt \
+    --manifest data/mydata/train.jsonl data/mydata/val.jsonl --out data/mydata/gta  # optional
+python -m lighttts.train_vocoder $C --set train.run_name=mydata_vocoder_gta \
+    vocoder.gta_dir=data/mydata/gta vocoder.pretrained_dir=runs/mydata_vocoder/vocoder_0050000.pt \
+    vocoder.max_steps=10000 vocoder.learning_rate=1e-4 train.eval_every=5000      # optional
+python -m lighttts.evaluate --checkpoint runs/mydata/ema_0300000.pt \
+    --vocoder runs/mydata_vocoder/vocoder_0050000.pt --manifest data/mydata/test.jsonl \
+    --whisper models/faster-whisper-large-v3-turbo --language xx --out runs/eval_mydata
+python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0300000.pt \
+    --vocoder runs/mydata_vocoder/vocoder_0050000.pt --out exported/mydata
 python -m lighttts.onnx_tts --model exported/mydata --text "..." --out out.wav
-python -m lighttts.synthesize --checkpoint runs/mydata/ema_N.pt --text "..." --out out.wav   # PyTorch, for quick checks
+python -m lighttts.synthesize --checkpoint runs/mydata/ema_0300000.pt --text "..." --out out.wav
 ```
 
-Every command prints its full help with `--help`.
+Replace the step numbers in file names (`0300000`, `0050000`) with the ones that exist in your `runs/` folders. Every command prints its full help with `--help`.
 
 ## 15. Glossary
 

@@ -17,10 +17,28 @@ PAD = "<pad>"  # index 0; also used as the blank between characters during train
 
 
 def normalize_text(text: str, unicode_form: str = "NFC", lowercase: bool = True) -> str:
-    text = unicodedata.normalize(unicode_form, text)
-    if lowercase:
-        text = text.lower()
+    # lowercase first: lowercasing after normalizing can leave text that is not normalized
+    text = unicodedata.normalize(unicode_form, text.lower() if lowercase else text)
     return " ".join(text.split())
+
+
+def save_text_settings(path: str | Path, unicode_form: str, lowercase: bool) -> None:
+    """Record how a dataset's text was normalized, next to its symbol list."""
+    Path(path).write_text(json.dumps({"unicode_form": unicode_form, "lowercase": lowercase})
+                          + "\n", encoding="utf-8")
+
+
+def check_text_settings(path: str | Path, unicode_form: str, lowercase: bool) -> None:
+    """Refuse training with text settings other than those the dataset was prepared with."""
+    path = Path(path)
+    if not path.exists():  # datasets prepared before this file existed
+        return
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    if saved != {"unicode_form": unicode_form, "lowercase": lowercase}:
+        raise ValueError(
+            f"{path.parent} was prepared with text settings {saved}, but the config asks for "
+            f"unicode_form={unicode_form!r}, lowercase={lowercase}. Use the same settings, or "
+            "prepare the dataset again with this config (prepare --config ...).")
 
 
 def count_characters(texts: Iterable[str]) -> Counter:

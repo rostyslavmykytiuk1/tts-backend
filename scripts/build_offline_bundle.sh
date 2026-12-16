@@ -6,7 +6,20 @@
 set -euo pipefail
 
 OUT=$(realpath -m "${1:-dist/lighttts-offline}")
-WHISPER_REPO=${WHISPER_REPO:-mobiuslabsgmbh/faster-whisper-large-v3-turbo}
+# Never wipe a folder that is not an earlier bundle (".", ~/Downloads, a USB drive ...).
+if [ -e "$OUT" ] && ! { [ -f "$OUT/install.sh" ] && [ -f "$OUT/requirements.txt" ]; }; then
+    echo "refusing to overwrite $OUT: it exists and is not an earlier bundle" >&2; exit 1
+fi
+# The bundle must match a commit, so a fix is never shipped half-done.
+if [ -n "$(git status --porcelain 2>/dev/null)" ] && [ "${ALLOW_DIRTY:-0}" != 1 ]; then
+    echo "uncommitted changes: commit first (or set ALLOW_DIRTY=1 for a test build)" >&2; exit 1
+fi
+if [ ! -f exported/ljspeech/model.json ] && [ "${NO_DEMO:-0}" != 1 ]; then
+    echo "exported/ljspeech (the English demo voice) is missing: export it first, or set NO_DEMO=1" >&2
+    exit 1
+fi
+[ -f models/vocos-mel-24khz/pytorch_model.bin ] && [ -f models/faster-whisper-large-v3-turbo/model.bin ] \
+    || scripts/download_models.sh
 rm -rf "$OUT"
 mkdir -p "$OUT/wheels" "$OUT/bin" "$OUT/models" "$OUT/project"
 
@@ -38,14 +51,7 @@ sys.exit(f"wheel is missing: {missing}" if missing else 0)
 PY
 
 echo "== model files"
-cp -r models/vocos-mel-24khz "$OUT/models/"
-uv run python - "$OUT/models" "$WHISPER_REPO" <<'PY'
-import sys
-from huggingface_hub import snapshot_download
-out, repo = sys.argv[1], sys.argv[2]
-snapshot_download(repo, local_dir=f"{out}/faster-whisper-{repo.split('faster-whisper-')[-1]}")
-PY
-rm -rf "$OUT"/models/*/.cache
+cp -r models/vocos-mel-24khz models/faster-whisper-large-v3-turbo "$OUT/models/"
 
 echo "== project files"
 cp -r src configs eval scripts tests pyproject.toml uv.lock README.md GUIDE.md .python-version \
@@ -53,6 +59,8 @@ cp -r src configs eval scripts tests pyproject.toml uv.lock README.md GUIDE.md .
 if [ -d exported ]; then cp -r exported "$OUT/project/"; fi  # ready-made English demo model
 find "$OUT/project" -name __pycache__ -prune -exec rm -rf {} +
 cp scripts/offline_install.sh "$OUT/install.sh"
+printf 'commit %s\nbuilt %s\n' "$(git rev-parse HEAD 2>/dev/null || echo unknown)" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$OUT/BUILD_INFO.txt"
 
 du -sh "$OUT" "$OUT"/wheels "$OUT"/models "$OUT"/python
 echo "bundle ready: $OUT"

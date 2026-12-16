@@ -68,3 +68,36 @@ def test_text_longer_than_the_audio_allows_is_dropped(tmp_path):
     summary = prepare(raw, out, load_config(), n_val=1, n_test=1, seed=0, workers=2)
     assert summary["dropped"] == {"text too long for the audio": 1}
     assert summary["kept"] == 4
+
+
+def test_metadata_problems_are_reported_not_hidden(tmp_path):
+    import pytest
+
+    from lighttts.data.prepare import read_metadata
+
+    meta = tmp_path / "metadata.csv"
+    meta.write_text("﻿c0|first\r\nc1|second\n", encoding="utf-8")  # byte-order mark, CRLF
+    assert read_metadata(meta) == [("c0", "first"), ("c1", "second")]
+    meta.write_text("c0|first\nc1|second\nc0|again\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate clip IDs"):
+        read_metadata(meta)
+
+
+def test_unreadable_and_silent_clips_are_dropped_and_raw_audio_is_safe(tmp_path):
+    import pytest
+
+    raw, out = tmp_path / "raw", tmp_path / "out"
+    (raw / "wavs").mkdir(parents=True)
+    for i in range(4):
+        write_clip(raw / "wavs" / f"c{i}.wav", 1.5)
+    sf.write(raw / "wavs" / "quiet.wav", np.zeros(48000, dtype=np.float32), 22050)
+    (raw / "wavs" / "broken.wav").write_bytes(b"not audio")
+    names = ["c0", "c1", "c2", "c3", "quiet", "broken", "missing"]
+    (raw / "metadata.csv").write_text("".join(f"{n}|clip {n}.\n" for n in names))
+    summary = prepare(raw, out, load_config(), n_val=1, n_test=1, seed=0, workers=2)
+    assert summary["dropped"] == {"missing or unreadable audio file": 2,
+                                  "silent or nearly silent": 1}
+    assert summary["kept"] == 4
+    with pytest.raises(ValueError, match="different folder"):
+        prepare(raw, raw, load_config(), n_val=1, n_test=1, seed=0, workers=2)
+    assert (raw / "wavs" / "c0.wav").exists()

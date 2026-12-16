@@ -2,7 +2,7 @@
 
 This guide is for junior developers who will train and use the voice on an offline machine. You need basic Linux terminal skills: changing folders, running commands, editing a text file. No machine-learning background is needed; the terms used are explained in the [Glossary](#15-glossary).
 
-It takes you from an empty machine to a trained voice that speaks any text you give it. Everything runs without internet. Follow the steps in order; each one says what to run, how long it takes, and what to check before moving on. If something goes wrong, check [Troubleshooting](#13-troubleshooting) first.
+It takes you from a Linux machine with the NVIDIA driver installed to a trained voice that speaks any text you give it. Everything runs without internet. Follow the steps in order; each one says what to run, how long it takes, and what to check before moving on. If something goes wrong, check [Troubleshooting](#13-troubleshooting) first.
 
 ## Contents
 
@@ -46,7 +46,7 @@ Expected training time for about 20 hours of recordings on one RTX 3090: roughly
 
 ## 3. Install from the offline bundle
 
-The bundle is about 5.9 GB. It contains Python, every package, the model files and this project. It comes as three parts of under 2 GB each, so the parts fit on any USB drive (a single file over 4 GB does not fit on the common FAT32 format).
+The bundle is about 5.9 GB. It contains Python, every package, the model files and this project. It comes as three parts under 2 GB each, because USB drives formatted as FAT32 (a common default) cannot hold a file over 4 GB. Use a drive with at least 6 GB free.
 
 **Getting it,** on any computer with internet:
 
@@ -71,6 +71,8 @@ scripts/offline_selftest.sh                  # about 3 minutes; must end with "o
 source .venv/bin/activate                    # do this in every new terminal before running commands
 ```
 
+From now on, run every command from `~/lighttts` with the environment activated: in each new terminal, first run `cd ~/lighttts && source .venv/bin/activate`.
+
 If `sha256sum` prints `FAILED`, a part was damaged in transfer: copy or download the parts again.
 
 The self-test runs with the network cut off (or, where Linux does not allow that, with web access blocked), runs the test suite, then prepares, trains, exports and synthesizes a tiny made-up dataset. If it passes, the installation is complete. You may then delete the bundle folder and the `.tar` and `.part` files.
@@ -91,8 +93,6 @@ python -m lighttts.onnx_tts --model exported/ljspeech \
     --text "Hello. This voice was trained on twenty four hours of English." --out demo.wav
 ```
 
-All commands in this guide are run from `~/lighttts` with the environment activated.
-
 ## 4. Folder layout: where everything goes
 
 ```
@@ -108,7 +108,7 @@ All commands in this guide are run from `~/lighttts` with the environment activa
   eval/                   example English test sentences
 ```
 
-Replace `mydata` with a short name for your dataset, without spaces. Use the same name everywhere.
+Simplest: keep the name `mydata`; every command in this guide then works as written. If you choose another name (no spaces), replace `mydata` everywhere, including inside `configs/mydata.yaml`.
 
 ## 5. Your recordings: what kind and how much
 
@@ -120,6 +120,8 @@ The recordings decide the quality more than any setting. Read this section befor
 - Cut at natural pauses between sentences, never in the middle of a word.
 - Leave about 0.1 to 0.3 s of silence at the start and end of each clip.
 - Each clip is one WAV file. The file name without `.wav` is the clip's ID, for example `clip_00001.wav` has the ID `clip_00001`.
+
+lighttts does not split long recordings: cut them into clips with an audio editor before Step 2. Short clips train with less GPU memory, let the model learn more reliably which sound belongs to which character, and a transcript mistake spoils only one clip.
 
 ### How much
 
@@ -138,7 +140,7 @@ At about 6 seconds per clip, 20 hours is roughly 12,000 clips. Fifteen clean, co
 - **One speaker**, with the same microphone, room and distance throughout.
 - **Quiet room** with little echo; no music, traffic or other voices.
 - **WAV, 44.1 or 48 kHz, 16- or 24-bit.** Not MP3 or other compressed formats: the model learns their artifacts. Mono or stereo both work.
-- **No clipping:** keep peaks below about −3 dBFS. No heavy noise reduction or compression.
+- **No clipping:** keep peaks below about −3 dBFS. No heavy noise reduction or dynamic-range compression (effects that even out loudness).
 - **One speaking style,** pace and volume. The model copies exactly the style it hears.
 
 ### Transcripts
@@ -149,6 +151,7 @@ The model reads characters, so it learns exactly what the text shows.
 - **Word for word.** The text must match the audio exactly. A clip with extra, missing or different words teaches the model to add or skip words.
 - **Punctuation as it is read:** commas for pauses, question marks for questions.
 - **Variety:** many different words; statements, questions and exclamations; short and long sentences. Do not repeat the same sentence many times.
+- **The same rules apply later** to the text you give the finished voice: there is no separate step that turns numbers or symbols into words.
 
 ### metadata.csv
 
@@ -185,7 +188,7 @@ train:
 
 text:
   lowercase: true
-  symbols_file: data/mydata/symbols.json
+  symbols_file: data/mydata/symbols.json   # written by Step 2
 
 data:
   train_manifest: data/mydata/train.jsonl
@@ -194,7 +197,7 @@ data:
 
 `configs/base.yaml` holds every other setting with good defaults. Do not edit it; override settings in your own file or on the command line with `--set` (see [Settings you may change](#12-settings-you-may-change)).
 
-The `text` settings (lowercase, Unicode form) and the clip-length limits take effect when the dataset is prepared in Step 2, so set them here first. If you change them later, run Step 2 again: training refuses a dataset prepared with different text settings.
+The `text` settings (`lowercase`, `unicode_form`) and the clip-length limits (`data.min_duration` and `data.max_duration`, 1 and 15 s by default) take effect when the dataset is prepared in Step 2, so set them here first. If you change them later, run Step 2 again: training refuses a dataset prepared with different text settings.
 
 ## 7. Step 2: prepare the dataset
 
@@ -210,8 +213,12 @@ Takes a minute or two. It converts every clip to 24 kHz mono, trims silence at b
 Open `data/mydata/report.md`. Check:
 
 - **Kept hours:** should be close to what you recorded. Many dropped clips mean something is wrong with lengths or files.
-- **Flags:** clips worth a listen. "Speaking rate 3+ standard deviations" often means the text does not match the audio. "Digits in text" means numbers were not written as words: fix those transcripts.
-- **Symbols:** every character the model will know. Characters "seen fewer than 10 times" are learned badly; fix typos or rewrite them as spoken words. "In val/test but not in training text" should say *none*.
+- **Flags:** clips worth a listen, with their IDs (the first 20 of each kind).
+  - "Speaking rate 3+ standard deviations from the mean": the clip is much faster or slower than your average, which often means the text does not match the audio.
+  - "Clipping": the recording was too loud and is distorted.
+  - "Source sample rate below 22.05 kHz": low-quality audio.
+  - "Digits in text": numbers were not written as words; fix those transcripts.
+- **Symbols:** every character the model will know. Characters "seen fewer than 10 times" are learned badly; fix typos or rewrite them as spoken words. "In val/test but not in training text" should say *none*; if not, fix the typo or exclude those clips.
 
 ### Check transcripts against the audio (recommended)
 
@@ -223,16 +230,32 @@ python -m lighttts.data.check_transcripts --manifest data/mydata/train.jsonl \
     --device cuda --compute-type float16
 ```
 
-Replace `xx` with Whisper's two-letter code for your language. This takes about 10 minutes on the GPU (without `--device cuda --compute-type float16` it runs on the CPU, much more slowly). Open `data/mydata/transcript_check_train.md`: clips above 10% error are listed with the text and what Whisper heard. Listen to each one. Clips tagged "probably number formatting" are usually fine.
+Replace `xx` with Whisper's two-letter code for your language. To list the codes:
 
-Also check the flagged clips from the report: copy their lines from `train.jsonl` into a file such as `data/mydata/flagged.jsonl` and run the same command with `--manifest data/mydata/flagged.jsonl`.
+```bash
+python -c "from faster_whisper.tokenizer import _LANGUAGE_CODES; print(*_LANGUAGE_CODES)"
+```
+
+If your language is not in the list, skip this check and the Whisper parts of Step 5, and rely on listening.
+
+The check takes about 10 minutes on the GPU (without `--device cuda --compute-type float16` it runs on the CPU, much more slowly). Open `data/mydata/transcript_check_train.md`: clips above 10% error are listed with the text and what Whisper heard. Listen to each one. Clips tagged "probably number formatting" are usually fine.
+
+Also check the flagged clips from the report. Put their IDs, one per line, in `data/mydata/flagged_ids.txt`, collect their lines from the three manifest files, and run the same check on them:
+
+```bash
+grep -hwFf data/mydata/flagged_ids.txt data/mydata/train.jsonl data/mydata/val.jsonl \
+    data/mydata/test.jsonl > data/mydata/flagged.jsonl
+python -m lighttts.data.check_transcripts --manifest data/mydata/flagged.jsonl \
+    --model models/faster-whisper-large-v3-turbo --language xx --sample 300 \
+    --device cuda --compute-type float16
+```
 
 ### Fix or exclude bad clips
 
-Fix transcripts in `data/raw/mydata/metadata.csv`, or list clips to leave out, one ID per line, in a file:
+Fix transcripts in `data/raw/mydata/metadata.csv`, or list clips to leave out in a file such as `configs/mydata_exclude.txt`, one ID per line. Lines starting with `#` are ignored, so you can note why:
 
 ```
-# configs/mydata_exclude.txt: audio has words the transcript lacks
+# audio has words the transcript lacks
 clip_00417
 clip_02931
 ```
@@ -248,19 +271,20 @@ Repeat until the report looks clean. Time spent here saves days of training on b
 
 ## 8. Step 3: train the vocoder and the acoustic model
 
-The two trainings are independent. On a 24 GB GPU, run them **at the same time** in two terminals. On a 12–16 GB GPU, run them one after the other.
+The two trainings are independent. Both commands below run in the background (`nohup … &`), so one terminal is enough, and closing it does not stop them.
 
-Long runs should survive a closed terminal, so start them with `nohup`:
+- **24 GB GPU:** start both now.
+- **Smaller GPU:** start the vocoder, wait until it has finished (about 6 h; the last lines of `runs/mydata_vocoder.out` show the final step), then start the acoustic model.
 
 ```bash
 mkdir -p runs   # install.sh creates it; this is a harmless safety net
 
-# Terminal 1: vocoder, adapting the ready-made weights to your speaker (about 6 h)
+# 1. Vocoder: adapts the ready-made weights to your speaker (about 6 h)
 nohup python -m lighttts.train_vocoder --config configs/base.yaml configs/mydata.yaml \
     --set train.run_name=mydata_vocoder vocoder.max_steps=50000 train.eval_every=10000 \
           train.ckpt_every=5000 > runs/mydata_vocoder.out 2>&1 &
 
-# Terminal 2: acoustic model, from zero (about 17-23 h for 300k steps)
+# 2. Acoustic model: trains from zero (about 17–23 h for 300k steps)
 nohup python -m lighttts.train_acoustic --config configs/base.yaml configs/mydata.yaml \
     --set train.ckpt_every=5000 > runs/mydata.out 2>&1 &
 ```
@@ -273,19 +297,21 @@ tensorboard --logdir runs                 # then open http://localhost:6006 in a
 nvidia-smi                                # GPU use and memory
 ```
 
-On an RTX 3090 the acoustic model does about 5 steps per second alone, or about 3.7 while the vocoder trains too. The losses `duration`, `prior` and `flow` should go down quickly at first, then slowly.
+On an RTX 3090 the acoustic model does about 5 steps per second alone, or about 3.7 while the vocoder trains too. The losses (numbers that measure the model's error) `duration`, `prior` and `flow` should go down quickly at first, then slowly.
 
 ### Listen
 
-Every 25,000 steps the acoustic training writes three synthesized validation sentences to `runs/mydata/samples/step_<step>/` and saves the averaged weights as `runs/mydata/ema_<step>.pt`. Listen to the samples: speech should be understandable from about 25k steps and keep getting smoother. The vocoder writes `runs/mydata_vocoder/vocoder_<step>.pt` and re-synthesized real clips in its own `samples/` folder.
+Every 25k steps the acoustic training writes three synthesized validation sentences to `runs/mydata/samples/step_<step>/` and saves a snapshot, `runs/mydata/ema_<step>.pt`. Listen to the samples: speech should be understandable from about 25k steps and keep getting smoother. The vocoder writes `runs/mydata_vocoder/vocoder_<step>.pt` and re-synthesized real clips in its own `samples/` folder.
 
 ### Stop and resume
 
-To stop a run: `pkill -f lighttts.train_acoustic` (or `train_vocoder`). To resume, run exactly the same command again: training continues from `runs/<run_name>/latest.pt`. A crash or power loss costs at most the last 5,000 steps.
+To stop a run: `pkill -f lighttts.train_acoustic` (or `train_vocoder`). To resume, run exactly the same command again: training continues from `runs/<run_name>/latest.pt`. A crash or power loss costs at most the last 5k steps.
 
 ### When is it done
 
 The run stops at `max_steps`. You may stop earlier if the samples stop improving between snapshots; any `ema_<step>.pt` can be used in the next steps. 200k–300k steps is a good target for 20 hours of data.
+
+The commands below use `ema_0300000.pt` and `vocoder_0050000.pt`; use the file names that exist in your `runs/` folders.
 
 ## 9. Step 4: fine-tune the vocoder on the model's predictions
 
@@ -301,7 +327,7 @@ python -m lighttts.train_vocoder --config configs/base.yaml configs/mydata.yaml 
           vocoder.max_steps=10000 vocoder.learning_rate=1e-4 train.eval_every=5000
 ```
 
-About 10 minutes for the export and 1 hour for the fine-tune. Use the file names that exist in your `runs/` folders. Delete `data/mydata/gta` afterwards; it is only needed for this step. The next steps use the vocoder from Step 3; if Step 4's vocoder evaluates better, use `runs/mydata_vocoder_gta/vocoder_0010000.pt` instead.
+About 10 minutes for the export and 1 hour for the fine-tune. Delete `data/mydata/gta` afterwards; it is only needed for this step. The next steps use the vocoder from Step 3; if Step 4's vocoder evaluates better, use `runs/mydata_vocoder_gta/vocoder_0010000.pt` instead.
 
 ## 10. Step 5: evaluate
 
@@ -316,11 +342,11 @@ python -m lighttts.evaluate --checkpoint runs/mydata/ema_0300000.pt \
 
 Open `runs/eval_mydata/report.md`:
 
-- **Error rates:** synthesized speech should be at most 1.5 times the rate for the real recordings of the same sentences. Whisper also makes mistakes on real speech, which is why the comparison is to real recordings, not to zero. For languages written without spaces between words, judge by the character error rate.
+- **Error rates:** the word error rate of the synthesized speech should be at most 1.5 times that of the real recordings of the same sentences. Whisper also makes mistakes on real speech, which is why the comparison is to real recordings, not to zero. For languages written without spaces between words, judge by the character error rate instead.
 - **Failures:** sentences where Whisper heard something quite different. A few one-word sentences failing is normal; failures on long sentences point to data problems.
-- **Listen** to `runs/eval_mydata/synth/` and to your sentences' folder. Listening is the final judge.
+- **Listen** to `runs/eval_mydata/synth/` and `runs/eval_mydata/my_sentences/`. Listening is the final judge.
 
-To compare snapshots, run it for several `ema_<step>.pt` files and keep the best.
+To compare snapshots, run it for several `ema_<step>.pt` files, each with its own `--out` folder, and keep the best. If you did Step 4, run it again with `--vocoder runs/mydata_vocoder_gta/vocoder_0010000.pt --out runs/eval_mydata_gta` and compare the two reports.
 
 ## 11. Step 6: export and use the voice
 
@@ -329,7 +355,7 @@ python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0300000.pt \
     --vocoder runs/mydata_vocoder/vocoder_0050000.pt --out exported/mydata
 ```
 
-The export checks itself against the original model and fails loudly if they differ. `exported/mydata` (about 130 MB) is the finished voice: copy that folder to any Linux computer with this project installed. No GPU and no PyTorch are needed to use it.
+The export checks itself against the original model and fails loudly if they differ. `exported/mydata` (about 128 MB) is the finished voice: copy that folder to any Linux computer with this project installed from the same offline bundle ([section 3](#3-install-from-the-offline-bundle); skip the GPU check). No GPU and no PyTorch are needed to use it.
 
 From the command line:
 
@@ -355,7 +381,7 @@ Text you give the voice follows the same rules as the transcripts: numbers and s
 
 ## 12. Settings you may change
 
-Change settings with `--set key=value` after the `--config` files, or in your `configs/mydata.yaml`.
+Change settings with `--set key=value` after the `--config` files, or in your `configs/mydata.yaml`, where `train.batch_size=16` is written as `batch_size: 16` under `train:`.
 
 | Setting | Default | When to change |
 | --- | --- | --- |
@@ -369,19 +395,20 @@ Change settings with `--set key=value` after the `--config` files, or in your `c
 | `text.unicode_form` | NFC | NFD splits characters built from several parts; try it if your script has many combined characters. Set it before Step 2 and prepare again after changing it |
 | `text.lowercase` | true | Set to false only if your script's capitals sound different; prepare again after changing it |
 
-At synthesis time (`onnx_tts` options or `synthesize()` arguments):
+At synthesis time (`onnx_tts` command options, or the matching `synthesize()` arguments in Python):
 
-| Option | Default | Effect |
-| --- | --- | --- |
-| `--steps` | 4 | Decoder steps; 6–10 is slightly smoother and slower |
-| `--temperature` | 0.667 | Lower (0.3–0.5) is flatter and steadier; higher is more varied |
-| `--length-scale` | 1.0 | Above 1 speaks slower, below 1 faster |
-| `--seed` | random | Fix it to get the same audio every time |
+| Option | Python argument | Default | Effect |
+| --- | --- | --- | --- |
+| `--steps` | `n_steps` | 4 | Decoder steps; 6–10 is slightly smoother and slower |
+| `--temperature` | `temperature` | 0.667 | Lower (0.3–0.5) is flatter and steadier; higher is more varied |
+| `--length-scale` | `length_scale` | 1.0 | Above 1 speaks slower, below 1 faster |
+| `--seed` | `seed` | random | Fix it to get the same audio every time |
 
 ## 13. Troubleshooting
 
 | Problem | Likely cause and fix |
 | --- | --- |
+| `No module named lighttts` or `python: command not found` | This terminal has no active environment: `cd ~/lighttts && source .venv/bin/activate`. |
 | `torch.cuda.is_available()` prints `False` | The NVIDIA driver is missing or older than 560. Check with `nvidia-smi`. |
 | `CUDA out of memory` | Another job uses the GPU, or the GPU is small: `--set train.batch_size=16` for the acoustic model, `--set vocoder.batch_size=8` for the vocoder, and run the two trainings one after the other. |
 | "was prepared with text settings ... but the config asks for ..." | The dataset and the config disagree on `text.unicode_form` or `text.lowercase`. Prepare again with your config (Step 2). |
@@ -397,13 +424,15 @@ At synthesis time (`onnx_tts` options or `synthesize()` arguments):
 ## 14. Command cheat sheet
 
 ```bash
-source .venv/bin/activate          # every new terminal; run everything from ~/lighttts
-C="--config configs/base.yaml configs/mydata.yaml"
+cd ~/lighttts && source .venv/bin/activate   # every new terminal
+C="--config configs/base.yaml configs/mydata.yaml"   # shorthand; set it again in each new terminal
 
-python -m lighttts.data.prepare --raw data/raw/mydata --out data/mydata $C [--exclude FILE]
+python -m lighttts.data.prepare --raw data/raw/mydata --out data/mydata $C
+#   add --exclude configs/mydata_exclude.txt to leave out bad clips
 python -m lighttts.data.check_transcripts --manifest data/mydata/train.jsonl \
     --model models/faster-whisper-large-v3-turbo --language xx --sample 300 \
     --device cuda --compute-type float16
+# long runs: use the nohup form from Step 3
 python -m lighttts.train_vocoder $C --set train.run_name=mydata_vocoder \
     vocoder.max_steps=50000 train.eval_every=10000 train.ckpt_every=5000
 python -m lighttts.train_acoustic $C --set train.ckpt_every=5000
@@ -414,11 +443,14 @@ python -m lighttts.train_vocoder $C --set train.run_name=mydata_vocoder_gta \
     vocoder.max_steps=10000 vocoder.learning_rate=1e-4 train.eval_every=5000      # optional
 python -m lighttts.evaluate --checkpoint runs/mydata/ema_0300000.pt \
     --vocoder runs/mydata_vocoder/vocoder_0050000.pt --manifest data/mydata/test.jsonl \
-    --whisper models/faster-whisper-large-v3-turbo --language xx --out runs/eval_mydata
+    --sentences my_sentences.txt --whisper models/faster-whisper-large-v3-turbo \
+    --language xx --out runs/eval_mydata
 python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0300000.pt \
     --vocoder runs/mydata_vocoder/vocoder_0050000.pt --out exported/mydata
 python -m lighttts.onnx_tts --model exported/mydata --text "..." --out out.wav
-python -m lighttts.synthesize --checkpoint runs/mydata/ema_0300000.pt --text "..." --out out.wav
+# quick test straight from a snapshot, without exporting:
+python -m lighttts.synthesize --checkpoint runs/mydata/ema_0300000.pt \
+    --vocoder runs/mydata_vocoder/vocoder_0050000.pt --text "..." --out out.wav
 ```
 
 Replace the step numbers in file names (`0300000`, `0050000`) with the ones that exist in your `runs/` folders. Every command prints its full help with `--help`.
@@ -426,14 +458,21 @@ Replace the step numbers in file names (`0300000`, `0050000`) with the ones that
 ## 15. Glossary
 
 - **Clip:** one short recording with its transcript.
+- **Manifest:** a `.jsonl` file listing clips, one per line, with each clip's ID, audio file and text (`train.jsonl`, `val.jsonl`, `test.jsonl`).
+- **Parameters, weights:** the numbers inside a network that training adjusts. "18 M parameters" means 18 million of them.
 - **Mel spectrogram:** a picture of sound: how much energy each pitch band has, about 94 times per second. The acoustic model draws it; the vocoder turns it into audio.
 - **Acoustic model:** the network that turns text into a mel spectrogram.
 - **Vocoder:** the network that turns a mel spectrogram into audio.
 - **Step:** one update of the network on one batch of clips.
+- **Loss:** a number that measures how far the network's output is from the target; training makes it go down.
+- **Fine-tune:** continue training from existing weights instead of from zero, usually briefly and with a lower learning rate.
+- **GTA (ground-truth aligned) mels:** mel spectrograms the acoustic model predicts with the timing of the real recordings, so they line up with the real audio. Used only in Step 4.
 - **Checkpoint:** a saved state of training. `latest.pt` is for resuming; `ema_<step>.pt` and `vocoder_<step>.pt` are for using.
-- **EMA weights:** a smoothed average of the weights over recent steps; they sound better than the raw weights at any single step.
+- **Snapshot:** a saved `ema_<step>.pt` file. EMA (exponential moving average) weights are a smoothed average of the weights over recent steps; they sound better than the raw weights at any single step.
 - **Validation and test sets:** clips held back from training to check the model on speech it never learned from.
 - **Whisper:** a speech recognizer used as an automatic listener to check transcripts and measure intelligibility.
-- **Word error rate:** the share of words Whisper gets wrong compared with the text.
-- **Real-time factor:** synthesis time divided by audio length; 0.05 means one second of speech takes 0.05 s to make.
+- **Word error rate (WER), character error rate (CER):** the share of words, or of characters, Whisper gets wrong compared with the text.
+- **Artifacts:** sounds that should not be there, such as buzz, crackle or a metallic tone.
+- **Clipping:** distortion when a recording is louder than the format can hold. **dBFS** measures level against that limit: 0 dBFS is the limit, −3 dBFS is a little below it.
+- **Real-time factor:** synthesis time divided by audio length; 0.05 means one second of speech takes 0.05 s to make. The evaluation report shows it.
 - **ONNX:** a file format for trained networks that runs without PyTorch.

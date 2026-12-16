@@ -3,7 +3,7 @@
   python -m lighttts.evaluate --checkpoint runs/ljspeech_char/ema_0150000.pt \\
       --vocoder runs/ljspeech_vocoder/vocoder_0050000.pt --manifest data/ljspeech/test.jsonl \\
       --sentences eval/english_hard.txt eval/english_robustness.txt \\
-      --whisper models/faster-whisper-large-v3 --language en --out runs/eval
+      --whisper models/faster-whisper-large-v3-turbo --language en --out runs/eval
 
 For the manifest's clips it compares real recordings, real recordings passed through the
 vocoder, and speech synthesized from the text. It also measures how closely predicted mels

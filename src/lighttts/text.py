@@ -17,8 +17,9 @@ PAD = "<pad>"  # index 0; also used as the blank between characters during train
 
 
 def normalize_text(text: str, unicode_form: str = "NFC", lowercase: bool = True) -> str:
-    # lowercase first: lowercasing after normalizing can leave text that is not normalized
-    text = unicodedata.normalize(unicode_form, text.lower() if lowercase else text)
+    text = unicodedata.normalize(unicode_form, text)
+    if lowercase:  # normalize again: lowercasing can leave text that is not normalized
+        text = unicodedata.normalize(unicode_form, text.lower())
     return " ".join(text.split())
 
 

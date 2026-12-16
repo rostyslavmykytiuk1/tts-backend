@@ -68,13 +68,15 @@ def test_encoder_works_when_the_rotary_width_is_odd():
 
 
 def test_alignment_is_the_same_under_bf16_autocast(model):
-    """The log-prior terms cancel badly in bf16; alignment must stay in fp32."""
-    model.eval()
-    torch.manual_seed(2)
-    x, x_lengths, y, y_lengths = batch(model)
-    mu_x, _, x_mask = model.encoder(x, x_lengths)
-    y_mask = (torch.arange(y.shape[-1])[None, :] < y_lengths[:, None]).unsqueeze(1).float()
-    plain = model._align(mu_x, x_mask, y, y_mask)
-    with torch.autocast("cpu", dtype=torch.bfloat16):
-        mixed = model._align(mu_x, x_mask, y, y_mask)
-    assert torch.equal(plain, mixed)
+    """The log-prior terms cancel badly in bf16; alignment must stay in fp32. Near-identical
+    symbols make near ties, where bf16 rounding moves the path if it is not prevented."""
+    x_mask, y_mask = torch.ones(1, 1, 40), torch.ones(1, 1, 160)
+    for seed in range(3):
+        torch.manual_seed(seed)
+        base = torch.randn(1, 100, 1) * 3
+        mu_x = base + 0.05 * torch.randn(1, 100, 40)
+        y = base + 0.05 * torch.randn(1, 100, 160) + 1.0
+        plain = model._align(mu_x, x_mask, y, y_mask)
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            mixed = model._align(mu_x, x_mask, y, y_mask)
+        assert torch.equal(plain, mixed), seed

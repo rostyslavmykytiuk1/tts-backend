@@ -10,6 +10,7 @@ BUNDLE=$(realpath "${1:-dist/lighttts-offline}")
 : "${GITHUB_TOKEN:?set GITHUB_TOKEN}" "${TAG:?set TAG, e.g. offline-bundle-v0.1.1}"
 [ -f "$BUNDLE/install.sh" ] || { echo "$BUNDLE is not a bundle folder" >&2; exit 1; }
 WORK=$(dirname "$BUNDLE")/publish-$TAG
+rm -rf "$WORK"  # parts left by a failed run must not be uploaded
 mkdir -p "$WORK"
 header=$(mktemp)
 trap 'rm -f "$header"' EXIT
@@ -35,7 +36,7 @@ $(cat "$BUNDLE/BUILD_INFO.txt" 2>/dev/null)
      tar -xf lighttts-offline.tar
      lighttts-offline/install.sh ~/lighttts
      cd ~/lighttts && scripts/offline_selftest.sh   # must end with "offline self-test passed"
-3. Continue with GUIDE.md (in ~/lighttts) from section 3.
+3. Continue with GUIDE.md (in ~/lighttts): section 3, "Check that the GPU is visible".
 TXT
 
 echo "== release $TAG"
@@ -46,13 +47,17 @@ if [ -z "$id" ]; then
     id=$(curl -fsS -H @"$header" -X POST "$API/releases" -d "$body" \
          | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
 fi
+# Remove every earlier bundle file, so a re-publish with fewer parts leaves no stale part.
+for old in $(curl -fsS -H @"$header" "$API/releases/$id/assets?per_page=100" | python3 -c \
+        "import json,sys; print(' '.join(str(a['id']) for a in json.load(sys.stdin)
+         if a['name'] == 'HOW-TO-INSTALL.txt' or a['name'].startswith('lighttts-offline.tar')))"); do
+    curl -fsS -H @"$header" -X DELETE "$API/releases/assets/$old"
+done
+cd "$WORK"
 for f in HOW-TO-INSTALL.txt lighttts-offline.tar.sha256 lighttts-offline.tar.part-*; do
-    old=$(curl -fsS -H @"$header" "$API/releases/$id/assets?per_page=100" | python3 -c \
-          "import json,sys; print(next((a['id'] for a in json.load(sys.stdin) if a['name']=='$f'), ''))")
-    [ -n "$old" ] && curl -fsS -H @"$header" -X DELETE "$API/releases/assets/$old"
     curl -fsS -o /dev/null -H @"$header" -H "Content-Type: application/octet-stream" -X POST \
         -T "$WORK/$f" "https://uploads.github.com/repos/$REPO/releases/$id/assets?name=$f"
     echo "uploaded $f"
 done
-rm -rf "$WORK"
+cd "$(dirname "$WORK")" && rm -rf "$WORK"
 echo "published $TAG"

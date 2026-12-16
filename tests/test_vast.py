@@ -2,6 +2,7 @@
 
 import io
 import json
+import time
 import urllib.error
 
 import pytest
@@ -100,3 +101,18 @@ def test_destroy_needs_yes(monkeypatch, capsys):
     monkeypatch.setattr(vast, "destroy_instance", must_not_destroy)
     vast.main(["destroy", "42"])
     assert "add --yes" in capsys.readouterr().out
+
+
+def test_watch_destroys_at_the_deadline_even_when_credit_lookup_fails(monkeypatch):
+    destroyed = []
+    monkeypatch.setattr(vast, "list_instances", lambda: [] if destroyed else
+                        [{"id": 42, "start_date": time.time() - 10 * 3600}])
+    monkeypatch.setattr(vast, "destroy_instance", destroyed.append)
+
+    def no_credit():
+        raise vast.VastError("no credit field")
+
+    monkeypatch.setattr(vast, "get_credit", no_credit)
+    monkeypatch.setattr(vast.time, "sleep", lambda s: None)
+    vast.main(["watch", "42", "--hours", "1"])
+    assert destroyed == [42]

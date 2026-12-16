@@ -1,6 +1,6 @@
 # lighttts
 
-A lightweight, language-agnostic text-to-speech backend that trains and runs fully offline. You train it from zero on your own recordings; after setup, nothing needs internet.
+A lightweight, language-agnostic text-to-speech backend that trains and runs fully offline. You train it on your own recordings; after setup, nothing needs internet.
 
 - **Acoustic model:** Matcha-TTS design, about 18 M parameters. A Transformer text encoder, monotonic alignment search, a duration predictor and a flow-matching decoder produce 100-band mel spectrograms.
 - **Vocoder:** Vocos, 13.5 M parameters, turns mel spectrograms into 24 kHz audio.
@@ -25,6 +25,25 @@ A lightweight, language-agnostic text-to-speech backend that trains and runs ful
 | 3 | English test training run on a GPU | Done |
 | 4 | ONNX export, offline bundle, training guide | Done |
 
+## English test results
+
+The design was proven on LJSpeech (24 h, one English speaker) on one RTX 3090. The acoustic model trained from zero for 50k steps (about 4 hours, with the vocoder fine-tune running beside it for 30k steps). The whole GPU test cost about $2.
+
+| Audio, 100 held-out test sentences | Word error rate | Character error rate |
+| --- | --- | --- |
+| Real recordings | 4.2% | 3.4% |
+| Real recordings through the fine-tuned vocoder | 4.2% | 3.3% |
+| **Synthesized from text** | **4.5%** | **3.4%** |
+
+The listener is Whisper large-v3-turbo; most of its remaining "errors" are numbers it writes as digits.
+
+- Synthesized speech is as intelligible as the real recordings: 1.06 times their word error rate, against a target of at most 1.5. Its total duration is 0.99 times theirs.
+- On 40 hard English sentences there were no failures.
+- On 50 robustness sentences, 3 failed, all unusual short input ("Yes.", "Why?" and "Ha ha ha, that was funny."), which LJSpeech hardly contains.
+- At 25k steps, intelligibility was already within target (1.24 times real).
+
+The exported voice (`exported/ljspeech`, about 128 MB) runs on a Ryzen 5 3600 CPU at a real-time factor of 0.058 with 4 threads, about 17 times faster than real time. It ships in the offline bundle as a demo.
+
 ## Setup (needs internet once)
 
 ```bash
@@ -34,6 +53,33 @@ uv sync --extra cpu --extra eval   # add faster-whisper for transcript checks
 uv run pytest
 scripts/download_models.sh     # Vocos weights and the Whisper model, into models/
 ```
+
+## Offline installation
+
+The offline bundle holds the uv tool, a standalone Python 3.12, every package wheel (CUDA 12.6 PyTorch included), the model files and a copy of the project. A ready-made bundle is published as a private release of this repository, in parts under 2 GB (about 5.9 GB in all); `GITHUB_TOKEN=<token> scripts/download_bundle.sh <folder>` downloads the parts and checks them.
+
+Copy the parts, the `.sha256` file and `HOW-TO-INSTALL.txt` to the offline machine and run:
+
+```bash
+cat lighttts-offline.tar.part-* > lighttts-offline.tar
+sha256sum -c lighttts-offline.tar.sha256
+tar -xf lighttts-offline.tar
+lighttts-offline/install.sh ~/lighttts
+cd ~/lighttts && scripts/offline_selftest.sh
+source .venv/bin/activate      # then run python -m lighttts.<module> instead of uv run python -m ...
+```
+
+The self-test cuts the network where the system allows it, otherwise blocks web access; it runs the tests, then prepares, trains, exports and synthesizes a tiny dataset.
+
+### Building and publishing a bundle
+
+On any online Linux x86_64 machine, from the project root of a clean, committed checkout:
+
+```bash
+scripts/build_offline_bundle.sh dist/lighttts-offline
+```
+
+It includes the English demo voice from `exported/ljspeech`, which is not in git: export it first (see "CPU inference with ONNX"), or set `NO_DEMO=1` to build without it. `ALLOW_DIRTY=1` allows uncommitted changes, for test builds only. Install it with `dist/lighttts-offline/install.sh ~/lighttts`, or publish it as a release with `GITHUB_TOKEN=<token> TAG=<release tag> scripts/publish_bundle.sh dist/lighttts-offline`.
 
 ## Your training data
 
@@ -48,7 +94,7 @@ Use many short clips, one sentence or phrase each, mostly 3–10 seconds long. T
 - A transcript mistake spoils only one short clip.
 - At inference, long text is split into sentences, so the model never needs to speak minutes at once.
 
-Cut at natural pauses between sentences, never mid-word, and leave about 100–300 ms of silence at each end. The pipeline does not split long recordings yet.
+Cut at natural pauses between sentences, never mid-word, and leave about 100–300 ms of silence at each end. The pipeline does not split long recordings: cut them into clips before preparing.
 
 ### How much
 
@@ -60,16 +106,16 @@ Rough figures for one speaker trained from zero with a model of this size:
 | About 5 | Understandable, with mistakes and artifacts |
 | About 10 | Good |
 | About 20 | Close to the best this model reaches (LJSpeech is 24 h) |
-| Over 30 | Small gains; cleaner data helps more |
+| Over 30 | Small gains; cleaner data helps more than more data |
 
 At about 6 seconds per clip, 20 hours is roughly 12,000 clips. Fifteen clean, consistent hours beat thirty noisy ones.
 
 ### Recording
 
 - One speaker, with the same microphone, room and distance throughout.
-- A quiet room with little echo, and no music or background noise.
-- WAV at 44.1 or 48 kHz, 16- or 24-bit. Not MP3: the model learns compression artifacts.
-- No heavy noise reduction or compression, and no clipping: keep peaks below about −3 dBFS.
+- A quiet room with little echo; no music, traffic or other voices.
+- WAV at 44.1 or 48 kHz, 16- or 24-bit. Not MP3 or other compressed formats: the model learns their artifacts.
+- No heavy noise reduction or dynamic-range compression, and no clipping: keep peaks below about −3 dBFS.
 - One consistent speaking style, pace and volume. The model copies the style it hears and nothing else.
 
 ### Transcripts
@@ -91,40 +137,27 @@ uv run python -m lighttts.data.prepare --raw path/to/dataset --out data/mydata \
     --config configs/base.yaml configs/mydata.yaml
 ```
 
-The config's `text` settings (lowercase, Unicode form) and clip-length limits apply here, and the dataset records the text settings in `text.json`: training refuses a config that disagrees, so prepare again after changing them.
+The config's `text` settings (lowercase, Unicode form) and clip-length limits (`data.min_duration`, `data.max_duration`) apply here.
 
 This writes to `data/mydata`:
 
-- `wavs/`: 24 kHz mono, silence trimmed to 100 ms at each end, loudness at -23 LUFS
+- `wavs/`: 24 kHz mono, silence trimmed to 100 ms at each end, loudness at −23 LUFS
 - `train.jsonl`, `val.jsonl`, `test.jsonl`: 100 clips each for validation and test, the rest for training
 - `symbols.json`: the character list, built from the training text
+- `text.json`: the text settings used. Training refuses a config that disagrees, so prepare again after changing them.
 - `mel_stats.json`: mel mean and standard deviation for normalization
 - `report.md`: hours kept, clips dropped and why, flags worth a listen, symbol counts
 
-Read `report.md` before training. Clips found bad on review can be left out with `--exclude ids.txt` (one clip ID per line); each run rewrites `wavs/` from scratch. To spot-check transcripts against the audio with a local Whisper model:
+Read `report.md` before training. Clips found bad on review can be left out with `--exclude ids.txt` (one clip ID per line, `#` starts a comment). Each run rebuilds `data/mydata` from scratch; the raw folder is not touched. To spot-check transcripts against the audio with a local Whisper model:
 
 ```bash
 uv run python -m lighttts.data.check_transcripts --manifest data/mydata/train.jsonl \
-    --model models/faster-whisper-large-v3-turbo --language en --sample 200
+    --model models/faster-whisper-large-v3-turbo --language <code> --sample 200
 ```
 
 ## Configuration
 
 A run's config is built in layers: dataclass defaults, then `configs/base.yaml`, then an experiment file, then command-line overrides given with `--set`, such as `--set train.batch_size=16`. The merged config is saved next to the run's checkpoints. An experiment file names the data; see `configs/ljspeech.yaml`.
-
-## English test results
-
-The design was proven on LJSpeech (24 h, one English speaker) with a rented RTX 3090. The acoustic model trained from zero for 50k steps (about 4 hours, with the vocoder fine-tune running beside it for 30k steps). The whole GPU test cost about $2.
-
-| Audio, 100 held-out test sentences | Word error rate | Character error rate |
-| --- | --- | --- |
-| Real recordings | 4.2% | 3.4% |
-| Real recordings through the fine-tuned vocoder | 4.2% | 3.3% |
-| **Synthesized from text** | **4.5%** | **3.4%** |
-
-The listener is Whisper large-v3-turbo; most of its remaining "errors" are numbers it writes as digits. Synthesized speech is as intelligible as the real recordings (1.06 times their word error rate; the target was at most 1.5) and 0.99 times as long. On 40 hard English sentences there were no failures. On 50 robustness sentences, 3 failed, all unusual short input ("Yes.", "Why?", laughter), which LJSpeech hardly contains. Intelligibility at 25k steps was already within target (1.24 times real).
-
-The exported voice (`exported/ljspeech`, 122 MB) runs on a Ryzen 5 3600 CPU at a real-time factor of 0.058 with 4 threads, about 17 times faster than real time. It ships in the offline bundle as a demo.
 
 ## Model size and growing it later
 
@@ -133,7 +166,7 @@ The default sizes (about 18 M parameters for the acoustic model, 13.5 M for the 
 | Setting | Default | Larger option |
 | --- | --- | --- |
 | `model.decoder.channels` | `[256, 256]` | `[384, 384]` or `[512, 512]` |
-| `model.encoder.n_channels` | 192 | 256 or 384 (must divide by `model.encoder.n_heads`) |
+| `model.encoder.n_channels` | 192 | 256 or 384 (must be a multiple of `model.encoder.n_heads`) |
 | `model.encoder.n_layers` | 6 | 8 to 10 |
 
 For scale: the middle options together give about 37 M parameters, the largest about 68 M (both checked to train and synthesize). A larger model trains more slowly and needs more steps, so compare it with the default on the same data before switching. Several speakers in one model would need speaker embeddings, which are not included yet; that is a code change.
@@ -152,7 +185,7 @@ It writes to `runs/<run_name>/`:
 - `samples/step_<step>/`: a few validation sentences synthesized at that step.
 - `tb/`, `train.log`, `config.yaml`: logs (`uv run tensorboard --logdir runs`) and the merged config.
 
-On an NVIDIA GPU it trains in bf16; on a CPU in fp32, which is only practical for tests. Three losses are logged: duration, prior and flow. Listen to the samples: the flow loss is a weak guide to quality.
+The acoustic model always trains from zero; only the vocoder starts from ready-made weights. On an NVIDIA GPU it trains in bf16; on a CPU in fp32, which is only practical for tests. Three losses are logged: duration, prior and flow. Listen to the samples: the flow loss is a weak guide to quality.
 
 ## Training the vocoder
 
@@ -163,13 +196,11 @@ uv run python -m lighttts.train_vocoder --config configs/base.yaml configs/mydat
     --set train.run_name=mydata_vocoder
 ```
 
-By default (`vocoder.init: pretrained`) it starts from the official Vocos 24 kHz weights ([charactr/vocos-mel-24khz](https://huggingface.co/charactr/vocos-mel-24khz), MIT license), kept in `models/`, and fine-tunes them on your speaker for `vocoder.max_steps` (100k by default). Those weights were trained for 1M steps on LibriTTS. They model sound, not language, so they suit any language.
+By default (`vocoder.init: pretrained`) it starts from the official Vocos 24 kHz weights ([charactr/vocos-mel-24khz](https://huggingface.co/charactr/vocos-mel-24khz), MIT license), kept in `models/`, and fine-tunes them on your speaker for `vocoder.max_steps` (100k by default). Those weights were trained for 1 million steps on LibriTTS. They model sound, not language, so they suit any language.
 
 To train from zero instead, add `vocoder.init=scratch vocoder.learning_rate=5e-4 vocoder.max_steps=1000000`. Expect several GPU-days.
 
 It writes `vocoder_<step>.pt` and copy-synthesis samples. The logged validation number is the mel error after vocoding real clips: lower is better, and the official weights score about 0.14 on LJSpeech.
-
-The acoustic model always trains from zero.
 
 ## Synthesis
 
@@ -194,7 +225,8 @@ uv run python -m lighttts.export_gta --checkpoint runs/mydata/ema_0300000.pt \
     --manifest data/mydata/train.jsonl data/mydata/val.jsonl --out data/mydata/gta
 uv run python -m lighttts.train_vocoder --config configs/base.yaml configs/mydata.yaml \
     --set train.run_name=mydata_vocoder_gta vocoder.gta_dir=data/mydata/gta \
-          vocoder.pretrained_dir=runs/mydata_vocoder/vocoder_0100000.pt vocoder.max_steps=20000
+          vocoder.pretrained_dir=runs/mydata_vocoder/vocoder_0100000.pt \
+          vocoder.max_steps=10000 vocoder.learning_rate=1e-4 train.eval_every=5000
 ```
 
 The predicted mels use durations found on the real audio, so they line up frame by frame with the recordings. `vocoder.pretrained_dir` accepts the official weights folder or a `vocoder_<step>.pt` file, so this fine-tune starts from the vocoder already tuned to your speaker.
@@ -205,10 +237,10 @@ The predicted mels use durations found on the real audio, so they line up frame 
 uv run python -m lighttts.evaluate --checkpoint runs/mydata/ema_0300000.pt \
     --vocoder runs/mydata_vocoder/vocoder_0100000.pt --manifest data/mydata/test.jsonl \
     --sentences my_hard_sentences.txt --whisper models/faster-whisper-large-v3-turbo \
-    --language en --out runs/eval_mydata
+    --language <code> --out runs/eval_mydata
 ```
 
-With Whisper as the listener it compares real recordings, real recordings passed through the vocoder, and speech synthesized from text. It also measures how closely predicted mels follow the real ones when durations come from the real audio, and counts failures (skipped, repeated or garbled words) on sentence files. A good model's word error rate is at most 1.5 times that of the real recordings, with under 1% failures. `report.md`, `results.json` and every clip land in `--out`; listen to them as well. `eval/` holds the English sentence lists used for the English test.
+With Whisper as the listener it compares real recordings, real recordings passed through the vocoder, and speech synthesized from text. It also measures how closely predicted mels follow the real ones when durations come from the real audio, and counts failures (skipped, repeated or garbled words) on sentence files. A good model's word error rate is at most 1.5 times that of the real recordings, with under 1% failures on ordinary sentences; very short or unusual inputs fail more often. `report.md`, `results.json` and every clip land in `--out`; listen to them as well. `eval/` holds the English sentence lists used for the English test.
 
 ## CPU inference with ONNX
 
@@ -230,27 +262,6 @@ for chunk in tts.stream(long_text):                           # one array per se
 ```
 
 Long text is split into sentences, so the first can play while the rest is made.
-
-## Offline installation
-
-On any online Linux x86_64 machine, build the bundle from the project root:
-
-```bash
-scripts/build_offline_bundle.sh dist/lighttts-offline
-```
-
-It holds the uv tool, a standalone Python 3.12, every package wheel (CUDA 12.6 PyTorch included), the model files and a copy of the project. A ready-made bundle is published as a private release of this repository, in parts under 2 GB (about 5.9 GB in all); `GITHUB_TOKEN=<token> scripts/download_bundle.sh <folder>` downloads the parts and checks them. `scripts/publish_bundle.sh` makes such a release from a built bundle. Copy the parts, the `.sha256` file and `HOW-TO-INSTALL.txt` to the offline machine and run:
-
-```bash
-cat lighttts-offline.tar.part-* > lighttts-offline.tar
-sha256sum -c lighttts-offline.tar.sha256
-tar -xf lighttts-offline.tar
-lighttts-offline/install.sh ~/lighttts
-cd ~/lighttts && scripts/offline_selftest.sh
-source .venv/bin/activate      # then use python -m lighttts.... instead of uv run
-```
-
-(For a bundle you built yourself, run `dist/lighttts-offline/install.sh ~/lighttts` directly.) The self-test cuts the network where the system allows it, otherwise blocks web access; it runs the tests, then prepares, trains, exports and synthesizes a tiny dataset.
 
 ## Layout
 

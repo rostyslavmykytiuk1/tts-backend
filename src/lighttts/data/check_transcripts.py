@@ -7,7 +7,7 @@ a listen: their text may not match what is said.
 The Whisper model is read from a local folder; nothing is downloaded here.
 
   python -m lighttts.data.check_transcripts --manifest data/ljspeech/train.jsonl \\
-      --model models/faster-whisper-small --language en --sample 200
+      --model models/faster-whisper-large-v3-turbo --language en --sample 200
 """
 
 from __future__ import annotations

@@ -1,4 +1,5 @@
 import json
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -57,3 +58,10 @@ def test_split_sentences_handles_full_width_marks_and_long_clauses():
     assert max(len(p) for p in split_sentences(long, 250)) <= 250
     assert split_sentences('He said "stop." Then he left.') == ['He said "stop."', "Then he left."]
     assert all(len(p) <= 250 for p in split_sentences("a" * 600, 250))
+
+
+def test_hard_cut_keeps_combining_marks_with_their_letter():
+    text = "a" + "é" * 200  # 401 code points, no spaces
+    parts = split_sentences(text, 250)
+    assert "".join(parts) == text
+    assert all(len(p) <= 250 and not unicodedata.combining(p[0]) for p in parts)

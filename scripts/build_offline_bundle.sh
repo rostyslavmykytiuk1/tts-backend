@@ -7,7 +7,8 @@ set -euo pipefail
 
 OUT=$(realpath -m "${1:-dist/lighttts-offline}")
 # Never wipe a folder that is not an earlier bundle (".", ~/Downloads, a USB drive ...).
-if [ -e "$OUT" ] && ! { [ -f "$OUT/install.sh" ] && [ -f "$OUT/requirements.txt" ]; }; then
+if [ -e "$OUT" ] && ! [ -f "$OUT/.lighttts-bundle" ] \
+        && ! { [ -f "$OUT/install.sh" ] && [ -f "$OUT/requirements.txt" ]; }; then
     echo "refusing to overwrite $OUT: it exists and is not an earlier bundle" >&2; exit 1
 fi
 # The bundle must match a commit, so a fix is never shipped half-done.
@@ -22,6 +23,7 @@ fi
     || scripts/download_models.sh
 rm -rf "$OUT"
 mkdir -p "$OUT/wheels" "$OUT/bin" "$OUT/models" "$OUT/project"
+touch "$OUT/.lighttts-bundle"  # marks the folder as ours, so a failed build can be rerun
 
 echo "== uv and a standalone Python 3.12"
 cp "$(command -v uv)" "$OUT/bin/uv"

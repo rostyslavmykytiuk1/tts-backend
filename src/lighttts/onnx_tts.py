@@ -19,6 +19,7 @@ import argparse
 import json
 import re
 import time
+import unicodedata
 import warnings
 from collections.abc import Iterator
 from pathlib import Path
@@ -52,7 +53,10 @@ def _cut(text: str, max_chars: int) -> list[str]:
     out = []
     while len(text) > max_chars:
         cut = text.rfind(" ", 0, max_chars + 1)
-        cut = cut if cut > 0 else max_chars
+        if cut <= 0:  # no space: cut at the limit, but keep combining marks with their letter
+            cut = max_chars
+            while cut > 1 and unicodedata.combining(text[cut]):
+                cut -= 1
         out.append(text[:cut].strip())
         text = text[cut:].strip()
     return out + [text] if text else out

@@ -276,14 +276,15 @@ def cmd_watch(args) -> None:
                 time.sleep(60)
                 continue
             deadline = float(match[0].get("start_date") or started) + args.hours * 3600
-            credit = get_credit()
-            print(f"{time.ctime()} status={match[0].get('actual_status')} credit=${credit:.2f} "
-                  f"left={(deadline - time.time()) / 3600:.2f} h", flush=True)
             reason = None
-            if time.time() >= deadline:
+            if time.time() >= deadline:  # checked first: a failing credit lookup must not stop it
                 reason = f"deadline of {args.hours:g} h reached"
-            elif credit < args.reserve:
-                reason = f"credit ${credit:.2f} below reserve ${args.reserve:.2f}"
+            else:
+                credit = get_credit()
+                print(f"{time.ctime()} status={match[0].get('actual_status')} credit=${credit:.2f} "
+                      f"left={(deadline - time.time()) / 3600:.2f} h", flush=True)
+                if credit < args.reserve:
+                    reason = f"credit ${credit:.2f} below reserve ${args.reserve:.2f}"
             if reason:
                 destroying = True
                 destroy_instance(args.instance_id)

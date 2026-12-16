@@ -55,3 +55,9 @@ def test_text_settings_mismatch_is_refused(tmp_path):
     with pytest.raises(ValueError, match="prepared with text settings"):
         check_text_settings(tmp_path / "text.json", "NFD", True)
     check_text_settings(tmp_path / "missing.json", "NFD", False)  # older datasets: no check
+
+
+def test_compatibility_forms_lowercase_what_normalizing_expands():
+    # NFKC turns "℃" into "°C"; the capital C must still be lowercased
+    assert normalize_text("25℃", "NFKC") == "25°c"
+    assert normalize_text("25°c", "NFKC") == "25°c"

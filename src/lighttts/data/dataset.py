@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import math
 import random
 from pathlib import Path
@@ -13,6 +12,7 @@ from torch.utils.data import Dataset, Sampler
 
 from lighttts.audio import MelSpectrogram
 from lighttts.config import AudioConfig
+from lighttts.data import read_manifest
 from lighttts.text import Tokenizer, intersperse
 
 
@@ -21,7 +21,7 @@ class TTSDataset(Dataset):
                  mel_mean: float, mel_std: float):
         manifest = Path(manifest)
         self.root = manifest.parent
-        self.rows = [json.loads(x) for x in manifest.read_text(encoding="utf-8").splitlines()]
+        self.rows = read_manifest(manifest)
         self.tokenizer = tokenizer
         self.audio = audio
         self.mel = MelSpectrogram(audio)

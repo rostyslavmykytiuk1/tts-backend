@@ -14,7 +14,6 @@ saves vocoder_<step>.pt and logs the mel error of copy-synthesis on validation c
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import random
 import time
@@ -29,6 +28,7 @@ from torch.utils.data import DataLoader, Dataset
 from lighttts.audio import MelSpectrogram
 from lighttts.checkpoint import config_to_yaml
 from lighttts.config import AudioConfig, load_config
+from lighttts.data import read_manifest
 from lighttts.models.discriminators import (
     discriminator_loss,
     feature_matching_loss,
@@ -52,7 +52,7 @@ class SegmentDataset(Dataset):
         manifest = Path(manifest)
         self.root, self.segment, self.audio = manifest.parent, segment, audio
         self.gta_dir = None if gta_dir is None else Path(gta_dir)
-        self.rows = [json.loads(x) for x in manifest.read_text(encoding="utf-8").splitlines()]
+        self.rows = read_manifest(manifest)
 
     def __len__(self) -> int:
         return len(self.rows)
@@ -144,7 +144,7 @@ def main(argv: list[str] | None = None) -> None:
                         num_workers=cfg.data.num_workers, worker_init_fn=single_thread_worker,
                         pin_memory=device == "cuda", persistent_workers=cfg.data.num_workers > 0)
     val_manifest = Path(cfg.data.val_manifest)
-    val_rows = [json.loads(x) for x in val_manifest.read_text(encoding="utf-8").splitlines()[:3]]
+    val_rows = read_manifest(val_manifest)[:3]
 
     started = time.time()
     while step < v.max_steps:

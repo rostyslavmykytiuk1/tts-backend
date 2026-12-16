@@ -32,6 +32,7 @@ from tqdm import tqdm
 
 from lighttts.audio import MelSpectrogram, load_mono, normalize_loudness, resample, trim_silence
 from lighttts.config import AudioConfig, Config, load_config
+from lighttts.data import read_id_list
 from lighttts.text import build_symbols, count_characters, normalize_text, save_symbols
 
 SPLITS = ("train", "val", "test")
@@ -87,9 +88,15 @@ def prepare(raw_dir: Path, out_dir: Path, cfg: Config, n_val: int, n_test: int, 
     with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         results = list(tqdm(pool.map(work, todo, chunksize=16), total=len(todo), desc="clips"))
     results += [{"id": cid, "dropped": "excluded by list"} for cid, _ in rows if cid in exclude]
+    hop, sr = cfg.audio.hop_length, cfg.audio.sample_rate
     for r in results:
-        if "dropped" not in r and not texts[r["id"]]:
+        if "dropped" in r:
+            continue
+        if not texts[r["id"]]:
             r["dropped"] = "empty text"
+        # alignment search needs at least one frame per symbol (characters plus blanks)
+        elif 2 * len(texts[r["id"]]) + 1 > 1 + int(r["duration"] * sr) // hop:
+            r["dropped"] = "text too long for the audio"
     kept = [r for r in results if "dropped" not in r]
     if len(kept) <= n_val + n_test:
         raise ValueError(f"only {len(kept)} usable clips; need more than val + test")
@@ -183,11 +190,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     p.add_argument("--exclude", type=Path, help="file of clip IDs to leave out, one per line")
     args = p.parse_args(argv)
-    exclude = frozenset()
-    if args.exclude:  # one clip ID per line; blank lines and "#" comments are skipped
-        lines = args.exclude.read_text(encoding="utf-8").splitlines()
-        exclude = frozenset(line.split()[0] for line in lines
-                            if line.strip() and not line.lstrip().startswith("#"))
+    exclude = read_id_list(args.exclude) if args.exclude else frozenset()
     summary = prepare(args.raw, args.out, load_config(*args.config), args.val, args.test,
                       args.seed, args.workers, exclude)
     print(json.dumps(summary, ensure_ascii=False, indent=2))

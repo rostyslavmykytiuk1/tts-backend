@@ -57,7 +57,7 @@ class RotaryEmbedding(nn.Module):
 
     def __init__(self, dim: int, base: float = 10000.0):
         super().__init__()
-        self.dim, self.base = dim, base
+        self.dim, self.base = dim - dim % 2, base  # rotation pairs need an even width
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:  # (batch, heads, time, head_dim)
         t, d = x.shape[2], self.dim

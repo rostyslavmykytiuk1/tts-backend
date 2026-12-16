@@ -13,7 +13,6 @@ The Whisper model is read from a local folder; nothing is downloaded here.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import random
 import statistics
@@ -22,6 +21,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from lighttts.audio import load_mono, resample
+from lighttts.data import read_manifest
 
 
 def comparable(text: str) -> str:
@@ -65,8 +65,10 @@ def main(argv: list[str] | None = None) -> None:
 
     from faster_whisper import WhisperModel
 
-    rows = [json.loads(x) for x in args.manifest.read_text(encoding="utf-8").splitlines()]
+    rows = read_manifest(args.manifest)
     rows = random.Random(args.seed).sample(rows, min(args.sample, len(rows)))
+    if not rows:
+        raise SystemExit(f"nothing to check: {args.manifest} has no clips, or --sample is 0")
     model = WhisperModel(args.model, device=args.device, compute_type=args.compute_type,
                          cpu_threads=os.cpu_count() or 1, local_files_only=True)
     results = []

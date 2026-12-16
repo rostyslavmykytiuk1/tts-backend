@@ -29,6 +29,7 @@ from torch.utils.data import DataLoader
 
 from lighttts.audio import MelSpectrogram, load_mono, resample
 from lighttts.checkpoint import load_acoustic
+from lighttts.data import read_manifest
 from lighttts.data.check_transcripts import char_error_rate, comparable, digits_only, edit_distance
 from lighttts.data.dataset import TTSDataset, collate
 from lighttts.models.vocos import Vocos
@@ -140,7 +141,7 @@ def main(argv: list[str] | None = None) -> None:
              f"- Listener: Whisper {args.whisper}, language {args.language}; device {device}", ""]
 
     if args.manifest:
-        rows = [json.loads(x) for x in args.manifest.read_text(encoding="utf-8").splitlines()]
+        rows = read_manifest(args.manifest)
         items = []
         for row in rows:
             real, _ = load_mono(args.manifest.parent / row["audio"])

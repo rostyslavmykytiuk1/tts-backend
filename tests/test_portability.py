@@ -31,6 +31,8 @@ def test_no_source_file_is_ignored_by_git():
     if shutil.which("git") is None or not (root / ".git").exists():
         pytest.skip("not a git checkout")
     files = [str(p.relative_to(root)) for p in SRC.rglob("*.py")]
-    ignored = subprocess.run(["git", "check-ignore", *files], cwd=root, capture_output=True,
-                             text=True).stdout.split()
-    assert not ignored, ignored
+    # --no-index: also catch rules that match files already tracked (as the build tool does)
+    proc = subprocess.run(["git", "check-ignore", "--no-index", *files], cwd=root,
+                          capture_output=True, text=True)
+    assert proc.returncode in (0, 1), proc.stderr  # 0: something ignored, 1: nothing ignored
+    assert not proc.stdout.split(), proc.stdout

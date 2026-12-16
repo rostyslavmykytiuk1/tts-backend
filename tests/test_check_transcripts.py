@@ -27,3 +27,13 @@ def test_digits_only_marks_numbers_written_as_digits():
     assert digits_only("in eighteen sixty-three", "In 1863")
     assert not digits_only("in 1863", "In 1863")
     assert not digits_only("one was askern", "One was a skirm.")
+
+
+def test_empty_manifest_stops_with_a_message_before_loading_whisper(tmp_path):
+    from lighttts.data import check_transcripts
+
+    empty = tmp_path / "empty.jsonl"
+    empty.write_text("\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="nothing to check"):
+        check_transcripts.main(["--manifest", str(empty), "--model", "no-such-model",
+                                "--language", "en"])

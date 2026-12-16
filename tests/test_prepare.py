@@ -53,3 +53,18 @@ def test_prepare_writes_splits_symbols_stats_and_report(tmp_path):
     stats = json.loads((out / "mel_stats.json").read_text())
     assert np.isfinite(stats["mel_mean"]) and stats["mel_std"] > 0
     assert "Dropped: 2" in (out / "report.md").read_text()
+
+
+def test_text_longer_than_the_audio_allows_is_dropped(tmp_path):
+    """Alignment needs one frame per symbol; a 1.2 s clip has about 113 frames."""
+    raw, out = tmp_path / "raw", tmp_path / "out"
+    (raw / "wavs").mkdir(parents=True)
+    lines = []
+    for i in range(5):
+        write_clip(raw / "wavs" / f"c{i}.wav", 1.2)
+        text = "short clip." if i < 4 else "far too many words for such a short clip, " * 3
+        lines.append(f"c{i}|{text}")
+    (raw / "metadata.csv").write_text("\n".join(lines) + "\n")
+    summary = prepare(raw, out, load_config(), n_val=1, n_test=1, seed=0, workers=2)
+    assert summary["dropped"] == {"text too long for the audio": 1}
+    assert summary["kept"] == 4

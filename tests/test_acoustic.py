@@ -57,3 +57,11 @@ def test_decoder_output_is_zero_on_padded_frames(model):
     mask[..., :30] = 1
     out = model.decoder(torch.randn(1, 100, 40), mask, torch.randn(1, 100, 40), torch.tensor([0.3]))
     assert out[..., 30:].abs().max() == 0
+
+
+def test_encoder_works_when_the_rotary_width_is_odd():
+    # 200 channels / 4 heads = 50 per head; rotary on 25 features would not pair up
+    cfg = load_config(overrides=["model.encoder.n_channels=200", "model.encoder.n_heads=4"])
+    model = AcousticModel(n_vocab=50, cfg=cfg)
+    mu, logw, _ = model.encoder(torch.randint(1, 50, (2, 7)), torch.tensor([7, 5]))
+    assert mu.shape == (2, 100, 7) and logw.shape == (2, 1, 7)

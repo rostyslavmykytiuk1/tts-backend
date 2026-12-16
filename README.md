@@ -22,8 +22,8 @@ A lightweight, language-agnostic text-to-speech backend that trains and runs ful
 | 0 | Environment, configs, logging, tests | Done |
 | 1 | Data preparation and character tokenizer | Done |
 | 2 | Model code and CPU overfit test | Done |
-| 3 | English test training run on a GPU | In progress |
-| 4 | ONNX export, offline bundle, training guide | In progress |
+| 3 | English test training run on a GPU | Done |
+| 4 | ONNX export, offline bundle, training guide | Done |
 
 ## Setup (needs internet once)
 
@@ -108,6 +108,20 @@ uv run python -m lighttts.data.check_transcripts --manifest data/mydata/train.js
 
 A run's config is built in layers: dataclass defaults, then `configs/base.yaml`, then an experiment file, then command-line overrides given with `--set`, such as `--set train.batch_size=16`. The merged config is saved next to the run's checkpoints. An experiment file names the data; see `configs/ljspeech.yaml`.
 
+## English test results
+
+The design was proven on LJSpeech (24 h, one English speaker) with a rented RTX 3090. The acoustic model trained from zero for 50k steps (about 4 hours, with the vocoder fine-tune running beside it for 30k steps). The whole GPU test cost about $2.
+
+| Audio, 100 held-out test sentences | Word error rate | Character error rate |
+| --- | --- | --- |
+| Real recordings | 4.2% | 3.4% |
+| Real recordings through the fine-tuned vocoder | 4.2% | 3.3% |
+| **Synthesized from text** | **4.5%** | **3.4%** |
+
+The listener is Whisper large-v3-turbo; most of its remaining "errors" are numbers it writes as digits. Synthesized speech is as intelligible as the real recordings (1.06 times their word error rate; the target was at most 1.5) and 0.99 times as long. On 40 hard English sentences there were no failures. On 50 robustness sentences, 3 failed, all unusual short input ("Yes.", "Why?", laughter), which LJSpeech hardly contains. Intelligibility at 25k steps was already within target (1.24 times real).
+
+The exported voice (`exported/ljspeech`, 122 MB) runs on a Ryzen 5 3600 CPU at a real-time factor of 0.058 with 4 threads, about 17 times faster than real time. It ships in the offline bundle as a demo.
+
 ## Model size and growing it later
 
 The default sizes (about 18 M parameters for the acoustic model, 13.5 M for the vocoder) suit about 20 hours of one speaker; there, data limits quality more than model size. If you later have much more data from one speaker (50 to 100+ hours), the acoustic model can grow without code changes, because its sizes are config settings:
@@ -169,7 +183,7 @@ Characters missing from the symbol list are skipped with a warning. Without `--v
 
 ## Fine-tuning the vocoder on predicted mels
 
-After the acoustic model is trained, fine-tune the vocoder on the mels the model predicts, so it learns to clean up the model's small errors:
+Optional: after the acoustic model is trained, the vocoder can be fine-tuned on the mels the model predicts, to learn to clean up the model's small errors. In the English test this made results slightly worse (word error rate 4.8% instead of 4.5%), so evaluate both vocoders and keep the better one:
 
 ```bash
 uv run python -m lighttts.export_gta --checkpoint runs/mydata/ema_0300000.pt \

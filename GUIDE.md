@@ -285,7 +285,7 @@ The run stops at `max_steps`. You may stop earlier if the samples stop improving
 
 ## 9. Step 4: fine-tune the vocoder on the model's predictions
 
-The vocoder learned from real recordings. A short extra fine-tune on the acoustic model's own predictions teaches it to clean up the model's small errors. Use your final acoustic snapshot and your final vocoder:
+**Optional, and keep the result only if Step 5 shows it helps.** The idea: a short extra fine-tune on the acoustic model's own predictions can teach the vocoder to clean up the model's small errors. In the English test it made results slightly *worse* (word error rate 4.8% instead of 4.5%), so the English demo voice does not use it. If you try it, evaluate both vocoders in Step 5 and keep the better one. Use your final acoustic snapshot and your final vocoder:
 
 ```bash
 python -m lighttts.export_gta --checkpoint runs/mydata/ema_0300000.pt \
@@ -297,7 +297,7 @@ python -m lighttts.train_vocoder --config configs/base.yaml configs/mydata.yaml 
           vocoder.max_steps=10000 vocoder.learning_rate=1e-4 train.eval_every=5000
 ```
 
-About 10 minutes for the export and 1 hour for the fine-tune. Use the file names that exist in your `runs/` folders. Delete `data/mydata/gta` afterwards; it is only needed for this step.
+About 10 minutes for the export and 1 hour for the fine-tune. Use the file names that exist in your `runs/` folders. Delete `data/mydata/gta` afterwards; it is only needed for this step. The next steps use the vocoder from Step 3; if Step 4's vocoder evaluates better, use `runs/mydata_vocoder_gta/vocoder_0010000.pt` instead.
 
 ## 10. Step 5: evaluate
 
@@ -305,7 +305,7 @@ Write 30–50 sentences the model has never heard, one per line, as spoken, in `
 
 ```bash
 python -m lighttts.evaluate --checkpoint runs/mydata/ema_0300000.pt \
-    --vocoder runs/mydata_vocoder_gta/vocoder_0010000.pt \
+    --vocoder runs/mydata_vocoder/vocoder_0050000.pt \
     --manifest data/mydata/test.jsonl --sentences my_sentences.txt \
     --whisper models/faster-whisper-large-v3-turbo --language xx --out runs/eval_mydata
 ```
@@ -322,7 +322,7 @@ To compare snapshots, run it for several `ema_<step>.pt` files and keep the best
 
 ```bash
 python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0300000.pt \
-    --vocoder runs/mydata_vocoder_gta/vocoder_0010000.pt --out exported/mydata
+    --vocoder runs/mydata_vocoder/vocoder_0050000.pt --out exported/mydata
 ```
 
 The export checks itself against the original model and fails loudly if they differ. `exported/mydata` (about 130 MB) is the finished voice: copy that folder to any Linux computer with this project installed. No GPU and no PyTorch are needed to use it.
@@ -384,7 +384,7 @@ At synthesis time (`onnx_tts` options or `synthesize()` arguments):
 | One word is always mispronounced | It is rare in the training text. Add recordings containing it, or write it differently (as it sounds). |
 | Numbers are skipped or wrong | Digits reached the model. Write numbers as words, in the data and in the input text. |
 | "skipping characters the model never saw" | The input contains characters missing from the training text. Rewrite them as words. |
-| Buzzy or metallic sound | Train the vocoder longer, and do Step 4. |
+| Buzzy or metallic sound | Train the vocoder longer; try Step 4 and keep it only if it evaluates better. |
 | Training stopped (crash, reboot) | Run the same command again; it resumes from `latest.pt`. |
 | Disk full | Delete old `ema_<step>.pt` snapshots you do not need, and `data/mydata/gta` after Step 4. |
 

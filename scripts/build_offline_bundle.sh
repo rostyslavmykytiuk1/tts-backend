@@ -28,6 +28,14 @@ uv venv --quiet --seed --python "$PY" "$tmp/venv"
     --extra-index-url https://download.pytorch.org/whl/cu126 -r "$OUT/requirements.txt"
 rm -rf "$tmp"
 uv build --wheel --quiet --out-dir "$OUT/wheels"
+# the wheel must hold every source module (a .gitignore rule once dropped two subpackages)
+python3 - "$OUT"/wheels/lighttts-*.whl <<'PY'
+import pathlib, sys, zipfile
+inside = {n for n in zipfile.ZipFile(sys.argv[1]).namelist() if n.endswith(".py")}
+expected = {str(p.relative_to("src")) for p in pathlib.Path("src/lighttts").rglob("*.py")}
+missing = sorted(expected - inside)
+sys.exit(f"wheel is missing: {missing}" if missing else 0)
+PY
 
 echo "== model files"
 cp -r models/vocos-mel-24khz "$OUT/models/"

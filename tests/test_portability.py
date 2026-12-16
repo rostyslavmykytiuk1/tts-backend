@@ -17,3 +17,20 @@ def test_every_text_read_and_write_names_its_encoding():
                 if not any("encoding=" in f for f in following):
                     offenders.append(f"{path.relative_to(SRC)}:{n}")
     assert not offenders, offenders
+
+
+def test_no_source_file_is_ignored_by_git():
+    """A broad .gitignore rule once hid src/lighttts/data and src/lighttts/models from git
+    and from the built wheel."""
+    import shutil
+    import subprocess
+
+    import pytest
+
+    root = SRC.parents[1]
+    if shutil.which("git") is None or not (root / ".git").exists():
+        pytest.skip("not a git checkout")
+    files = [str(p.relative_to(root)) for p in SRC.rglob("*.py")]
+    ignored = subprocess.run(["git", "check-ignore", *files], cwd=root, capture_output=True,
+                             text=True).stdout.split()
+    assert not ignored, ignored

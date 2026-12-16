@@ -4,17 +4,15 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Datasets, runs and model files stay out of version control
-data/
-runs/
+# Datasets, runs, model files and build outputs stay out of version control.
+# The leading "/" limits each rule to the project root, so the source packages
+# src/lighttts/data and src/lighttts/models are not caught by it.
+/data/
+/runs/
+/models/
+/dist/
+/exported/
 *.pt
 *.ckpt
 *.onnx
 *.wav
-
-# Model files are downloaded once into models/
-models/
-
-# Build outputs
-dist/
-exported/

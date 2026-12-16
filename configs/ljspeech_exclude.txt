@@ -1,0 +1,4 @@
+# Audio holds extra speech that the transcript lacks (found by the Whisper check).
+LJ014-0165
+LJ031-0175
+LJ034-0138

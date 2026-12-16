@@ -1,0 +1,14 @@
+# English test experiment: character input on LJSpeech.
+# Use with: configs/base.yaml configs/ljspeech.yaml
+
+train:
+  run_name: ljspeech_char
+  max_steps: 150000
+
+text:
+  lowercase: true
+  symbols_file: data/ljspeech/symbols.json
+
+data:
+  train_manifest: data/ljspeech/train.jsonl
+  val_manifest: data/ljspeech/val.jsonl

@@ -1,0 +1,74 @@
+# Defaults for every experiment. Experiment files override what they need.
+# Values match the Matcha-TTS defaults and the Vocos 24 kHz feature config.
+
+audio:
+  sample_rate: 24000
+  n_fft: 1024
+  hop_length: 256        # about 94 frames per second
+  win_length: 1024
+  n_mels: 100
+  f_min: 0.0
+  f_max: null            # null = sample_rate / 2
+  log_clamp: 1.0e-7     # as in Vocos
+
+text:
+  unicode_form: NFC
+  lowercase: true
+  symbols_file: null
+
+data:
+  min_duration: 1.0
+  max_duration: 15.0
+  num_workers: 4
+
+model:
+  encoder:
+    n_channels: 192
+    filter_channels: 768
+    n_heads: 2
+    n_layers: 6
+    kernel_size: 3
+    p_dropout: 0.1
+    use_prenet: true
+  duration:
+    filter_channels: 256
+    kernel_size: 3
+    p_dropout: 0.1
+  decoder:
+    channels: [256, 256]
+    dropout: 0.05
+    attention_head_dim: 64
+    n_blocks: 1
+    num_mid_blocks: 2
+    num_heads: 2
+  flow:
+    sigma_min: 1.0e-4
+    n_steps: 4
+    temperature: 0.667
+
+vocoder:
+  init: pretrained       # or "scratch"
+  pretrained_dir: models/vocos-mel-24khz
+  dim: 512
+  intermediate_dim: 1536
+  num_layers: 8
+  segment_samples: 16384
+  batch_size: 16
+  learning_rate: 2.0e-4
+  max_steps: 100000
+  mel_loss_coeff: 45.0
+  mrd_loss_coeff: 0.1
+  gta_dir: null         # set to export_gta output to fine-tune on predicted mels
+
+train:
+  out_dir: runs
+  seed: 1234
+  batch_size: 32
+  learning_rate: 1.0e-4
+  max_steps: 500000
+  precision: bf16
+  ema_decay: 0.999
+  grad_clip: 5.0
+  log_every: 100
+  eval_every: 25000
+  ckpt_every: 10000

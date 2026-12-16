@@ -1,0 +1,50 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+
+from lighttts import export_onnx
+from lighttts.checkpoint import save_inference_checkpoint
+from lighttts.config import load_config
+from lighttts.models.acoustic import AcousticModel
+from lighttts.onnx_tts import Synthesizer, hann_window, istft, split_sentences
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data" / "ljspeech"
+HAS_VOCOS = (ROOT / "models" / "vocos-mel-24khz" / "pytorch_model.bin").exists()
+
+
+def test_split_sentences():
+    assert split_sentences("One. Two? Three!\nFour") == ["One.", "Two?", "Three!", "Four"]
+    long = ", ".join(["word " * 10] * 10)
+    parts = split_sentences(long, max_chars=120)
+    assert all(len(p) <= 120 for p in parts) and " ".join(parts).split() == long.split()
+    assert split_sentences("   ") == []
+
+
+def test_numpy_istft_matches_torch():
+    n_fft, hop = 1024, 256
+    spec = torch.randn(1, n_fft // 2 + 1, 50, dtype=torch.complex64)
+    ref = torch.istft(spec, n_fft, hop, n_fft, torch.hann_window(n_fft), center=True)[0]
+    ours = istft(spec[0].numpy(), n_fft, hop, hann_window(n_fft))
+    np.testing.assert_allclose(ours, ref.numpy(), atol=1e-5)
+
+
+@pytest.mark.skipif(not (HAS_VOCOS and (DATA / "symbols.json").exists()),
+                    reason="needs the Vocos weights and prepared LJSpeech")
+def test_export_matches_pytorch_and_synthesizes(tmp_path, monkeypatch):
+    monkeypatch.chdir(ROOT)
+    cfg = load_config()
+    symbols = json.loads((DATA / "symbols.json").read_text())
+    torch.manual_seed(0)
+    model = AcousticModel(len(symbols), cfg, -1.46, 2.02)
+    save_inference_checkpoint(tmp_path / "m.pt", model, cfg, symbols, step=0)
+    errors = export_onnx.export(str(tmp_path / "m.pt"), None, tmp_path / "onnx")
+    assert max(errors.values()) < 1e-3, errors
+
+    tts = Synthesizer(tmp_path / "onnx", threads=2)
+    audio = tts.synthesize("Hello there. How are you?", seed=0)
+    assert audio.dtype == np.float32 and len(audio) > 0 and np.isfinite(audio).all()
+    assert tts.unknown("hello #") == {"#"}

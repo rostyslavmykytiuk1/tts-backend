@@ -1,0 +1,70 @@
+[project]
+name = "lighttts"
+version = "0.1.0"
+description = "Lightweight, language-agnostic TTS backend: flow-matching acoustic model and Vocos vocoder"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "soundfile>=0.12",
+    "omegaconf>=2.3",
+    "tensorboard>=2.15",
+    "numba>=0.59",
+    "tqdm>=4.66",
+    "pyloudnorm>=0.2.0",
+    "onnx>=1.23.2",
+    "onnxruntime>=1.23.2",
+]
+
+[project.optional-dependencies]
+# Pick exactly one: `uv sync --extra cpu` here, `uv sync --extra cu126` on a rented GPU.
+# Same torch version on both, so results match between machines.
+cpu = ["torch==2.14.1"]
+cu126 = ["torch==2.14.1"]
+eval = [
+    "faster-whisper>=1.2.1",
+]
+
+[dependency-groups]
+dev = [
+    "librosa>=0.11.0",
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "cu126" }]]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu126", extra = "cu126" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lighttts"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

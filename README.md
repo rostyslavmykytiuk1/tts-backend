@@ -1,0 +1,247 @@
+# lighttts
+
+A lightweight, language-agnostic text-to-speech backend that trains and runs fully offline. You train it from zero on your own recordings; after setup, nothing needs internet.
+
+- **Acoustic model:** Matcha-TTS design, about 18 M parameters. A Transformer text encoder, monotonic alignment search, a duration predictor and a flow-matching decoder produce 100-band mel spectrograms.
+- **Vocoder:** Vocos, 13.5 M parameters, turns mel spectrograms into 24 kHz audio.
+- **Input:** characters. The symbol list is built from the training transcripts, so any language trains with the same code.
+- **Inference:** CPU, through ONNX Runtime.
+
+**New here? Read [GUIDE.md](GUIDE.md):** a step-by-step guide from installing the offline bundle to a finished voice, with what recordings to prepare, how much, where to put them, every command, and troubleshooting.
+
+## Offline use
+
+- Training, inference and evaluation make no network calls. Model files are read from the local `models/` folder.
+- Packages, Python and model files ship as one offline bundle, installed by a single script on a machine with no internet (see "Offline installation").
+- Without the bundle, setup needs internet once (below).
+
+## Status
+
+| Phase | What | State |
+| --- | --- | --- |
+| 0 | Environment, configs, logging, tests | Done |
+| 1 | Data preparation and character tokenizer | Done |
+| 2 | Model code and CPU overfit test | Done |
+| 3 | English test training run on a GPU | In progress |
+| 4 | ONNX export, offline bundle, training guide | In progress |
+
+## Setup (needs internet once)
+
+```bash
+uv sync --extra cpu            # CPU-only PyTorch
+uv sync --extra cu126          # or: NVIDIA GPU, CUDA 12.6 PyTorch
+uv sync --extra cpu --extra eval   # add faster-whisper for transcript checks
+uv run pytest
+```
+
+## Your training data
+
+The model learns one voice, and how it reads text, from recordings paired with their transcripts. The data decides the quality more than any setting.
+
+### Clips, not long recordings
+
+Use many short clips, one sentence or phrase each, mostly 3–10 seconds long. The pipeline accepts 1–15 s and drops anything outside that range.
+
+- Training memory grows with clip length, and each batch is padded to its longest clip.
+- The model learns which sound belongs to which character more reliably on sentence-length clips.
+- A transcript mistake spoils only one short clip.
+- At inference, long text is split into sentences, so the model never needs to speak minutes at once.
+
+Cut at natural pauses between sentences, never mid-word, and leave about 100–300 ms of silence at each end. The pipeline does not split long recordings yet.
+
+### How much
+
+Rough figures for one speaker trained from zero with a model of this size:
+
+| Hours | What to expect |
+| --- | --- |
+| Under 3 | Not enough |
+| About 5 | Understandable, with mistakes and artifacts |
+| About 10 | Good |
+| About 20 | Close to the best this model reaches (LJSpeech is 24 h) |
+| Over 30 | Small gains; cleaner data helps more |
+
+At about 6 seconds per clip, 20 hours is roughly 12,000 clips. Fifteen clean, consistent hours beat thirty noisy ones.
+
+### Recording
+
+- One speaker, with the same microphone, room and distance throughout.
+- A quiet room with little echo, and no music or background noise.
+- WAV at 44.1 or 48 kHz, 16- or 24-bit. Not MP3: the model learns compression artifacts.
+- No heavy noise reduction or compression, and no clipping: keep peaks below about −3 dBFS.
+- One consistent speaking style, pace and volume. The model copies the style it hears and nothing else.
+
+### Transcripts
+
+The model reads characters, so it learns exactly what the text shows.
+
+- Write everything as spoken: numbers, dates, times, abbreviations, units and symbols become words.
+- Use punctuation the way it is read: commas for pauses, question marks for questions.
+- The text must match the audio word for word. A clip with extra or missing words teaches the model to add or skip words.
+- Cover many different words, plus statements, questions, exclamations, and short and long sentences. Avoid repeating the same sentence many times.
+- Text given to the trained model must follow the same rules, since there is no separate text-normalization step.
+
+## Preparing a dataset
+
+Put the clips in a folder with `wavs/` and `metadata.csv`, one line per clip: `id|text`. The last column is used as the text, so extra columns in between are ignored.
+
+```bash
+uv run python -m lighttts.data.prepare --raw path/to/dataset --out data/mydata
+```
+
+This writes to `data/mydata`:
+
+- `wavs/`: 24 kHz mono, silence trimmed to 100 ms at each end, loudness at -23 LUFS
+- `train.jsonl`, `val.jsonl`, `test.jsonl`: 100 clips each for validation and test, the rest for training
+- `symbols.json`: the character list, built from the training text
+- `mel_stats.json`: mel mean and standard deviation for normalization
+- `report.md`: hours kept, clips dropped and why, flags worth a listen, symbol counts
+
+Read `report.md` before training. Clips found bad on review can be left out with `--exclude ids.txt` (one clip ID per line); each run rewrites `wavs/` from scratch. To spot-check transcripts against the audio with a local Whisper model:
+
+```bash
+uv run python -m lighttts.data.check_transcripts --manifest data/mydata/train.jsonl \
+    --model models/faster-whisper-small --language en --sample 200
+```
+
+## Configuration
+
+A run's config is built in layers: dataclass defaults, then `configs/base.yaml`, then an experiment file, then command-line overrides given with `--set`, such as `--set train.batch_size=16`. The merged config is saved next to the run's checkpoints. An experiment file names the data; see `configs/ljspeech.yaml`.
+
+## Training the acoustic model
+
+```bash
+uv run python -m lighttts.train_acoustic --config configs/base.yaml configs/mydata.yaml \
+    --set train.run_name=mydata
+```
+
+It writes to `runs/<run_name>/`:
+
+- `latest.pt`: the full training state. Running the same command again resumes from it.
+- `ema_<step>.pt`: averaged weights every `train.eval_every` steps, used for synthesis.
+- `samples/step_<step>/`: a few validation sentences synthesized at that step.
+- `tb/`, `train.log`, `config.yaml`: logs (`uv run tensorboard --logdir runs`) and the merged config.
+
+On an NVIDIA GPU it trains in bf16; on a CPU in fp32, which is only practical for tests. Three losses are logged: duration, prior and flow. Listen to the samples: the flow loss is a weak guide to quality.
+
+## Training the vocoder
+
+The vocoder needs audio only, no transcripts.
+
+```bash
+uv run python -m lighttts.train_vocoder --config configs/base.yaml configs/mydata.yaml \
+    --set train.run_name=mydata_vocoder
+```
+
+By default (`vocoder.init: pretrained`) it starts from the official Vocos 24 kHz weights ([charactr/vocos-mel-24khz](https://huggingface.co/charactr/vocos-mel-24khz), MIT license), kept in `models/`, and fine-tunes them on your speaker for `vocoder.max_steps` (100k by default). Those weights were trained for 1M steps on LibriTTS. They model sound, not language, so they suit any language.
+
+To train from zero instead, add `vocoder.init=scratch vocoder.learning_rate=5e-4 vocoder.max_steps=1000000`. Expect several GPU-days.
+
+It writes `vocoder_<step>.pt` and copy-synthesis samples. The logged validation number is the mel error after vocoding real clips: lower is better, and the official weights score about 0.14 on LJSpeech.
+
+The acoustic model always trains from zero.
+
+## Synthesis
+
+```bash
+uv run python -m lighttts.synthesize --checkpoint runs/mydata/ema_0300000.pt \
+    --vocoder runs/mydata_vocoder/vocoder_0100000.pt \
+    --text "Text written exactly as it should be spoken." --out out.wav
+```
+
+- `--steps`: decoder steps, 4 by default; more is slower and slightly better.
+- `--temperature`: starting noise, 0.667 by default; lower is flatter and steadier.
+- `--length-scale`: above 1 speaks slower.
+
+Characters missing from the symbol list are skipped with a warning. Without `--vocoder`, the official Vocos weights are used.
+
+## Fine-tuning the vocoder on predicted mels
+
+After the acoustic model is trained, fine-tune the vocoder on the mels the model predicts, so it learns to clean up the model's small errors:
+
+```bash
+uv run python -m lighttts.export_gta --checkpoint runs/mydata/ema_0300000.pt \
+    --manifest data/mydata/train.jsonl data/mydata/val.jsonl --out data/mydata/gta
+uv run python -m lighttts.train_vocoder --config configs/base.yaml configs/mydata.yaml \
+    --set train.run_name=mydata_vocoder_gta vocoder.gta_dir=data/mydata/gta \
+          vocoder.pretrained_dir=runs/mydata_vocoder/vocoder_0100000.pt vocoder.max_steps=20000
+```
+
+The predicted mels use durations found on the real audio, so they line up frame by frame with the recordings. `vocoder.pretrained_dir` accepts the official weights folder or a `vocoder_<step>.pt` file, so this fine-tune starts from the vocoder already tuned to your speaker.
+
+## Evaluation
+
+```bash
+uv run python -m lighttts.evaluate --checkpoint runs/mydata/ema_0300000.pt \
+    --vocoder runs/mydata_vocoder/vocoder_0100000.pt --manifest data/mydata/test.jsonl \
+    --sentences my_hard_sentences.txt --whisper models/faster-whisper-large-v3-turbo \
+    --language en --out runs/eval_mydata
+```
+
+With Whisper as the listener it compares real recordings, real recordings passed through the vocoder, and speech synthesized from text. It also measures how closely predicted mels follow the real ones when durations come from the real audio, and counts failures (skipped, repeated or garbled words) on sentence files. A good model's word error rate is at most 1.5 times that of the real recordings, with under 1% failures. `report.md`, `results.json` and every clip land in `--out`; listen to them as well. `eval/` holds the English sentence lists used for the English test.
+
+## CPU inference with ONNX
+
+```bash
+uv run python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0300000.pt \
+    --vocoder runs/mydata_vocoder/vocoder_0100000.pt --out exported/mydata
+uv run python -m lighttts.onnx_tts --model exported/mydata \
+    --text "Text written exactly as it should be spoken." --out out.wav
+```
+
+The export checks each graph against PyTorch. Inference then needs only NumPy and ONNX Runtime:
+
+```python
+from lighttts.onnx_tts import Synthesizer
+tts = Synthesizer("exported/mydata", threads=4)
+audio = tts.synthesize("First sentence. Second sentence.")  # float32 at tts.sample_rate
+for chunk in tts.stream(long_text):                           # one array per sentence
+    ...
+```
+
+Long text is split into sentences, so the first can play while the rest is made.
+
+## Offline installation
+
+On any online Linux x86_64 machine, build the bundle from the project root:
+
+```bash
+scripts/build_offline_bundle.sh dist/lighttts-offline
+```
+
+It holds the uv tool, a standalone Python 3.12, every package wheel (CUDA 12.6 PyTorch included), the model files and a copy of the project. Copy the folder to the offline machine and run:
+
+```bash
+dist/lighttts-offline/install.sh ~/lighttts
+cd ~/lighttts && scripts/offline_selftest.sh
+source .venv/bin/activate      # then use python -m lighttts.... instead of uv run
+```
+
+The self-test blocks every network route, runs the tests, then prepares, trains, exports and synthesizes a tiny dataset.
+
+## Layout
+
+```
+GUIDE.md            step-by-step guide for training and using a voice offline
+configs/            base.yaml (defaults) and one YAML per experiment
+src/lighttts/
+  config.py         typed config: defaults, YAML layers, overrides, validation
+  audio.py          loading, resampling, trimming, loudness, mel spectrogram
+  text.py           character tokenizer and symbol list
+  data/prepare.py   dataset preparation and report
+  data/check_transcripts.py   Whisper spot-check of transcripts
+  data/dataset.py   training data, batching by length
+  models/           text encoder, alignment search, flow-matching decoder, Vocos, discriminators
+  train_acoustic.py, train_vocoder.py, synthesize.py   training and synthesis commands
+  export_gta.py     predicted mels aligned with real audio, for vocoder fine-tuning
+  evaluate.py       intelligibility, alignment accuracy, robustness, speed
+  export_onnx.py, onnx_tts.py   ONNX export and CPU inference without PyTorch
+  checkpoint.py     self-contained checkpoints: weights, mel statistics, config, symbols
+  utils.py          seeding, logging, TensorBoard metrics
+tests/              unit tests
+eval/               English test sentences
+scripts/            GPU machine setup, offline bundle build, install and self-test
+data/               datasets (not in git)
+models/             model files: Vocos weights, Whisper (not in git)
+runs/               checkpoints and logs (not in git)
+```

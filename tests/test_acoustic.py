@@ -1,0 +1,59 @@
+import pytest
+import torch
+
+from lighttts.config import load_config
+from lighttts.models.acoustic import AcousticModel
+
+
+@pytest.fixture(scope="module")
+def model():
+    torch.manual_seed(0)
+    return AcousticModel(n_vocab=50, cfg=load_config(), mel_mean=-1.5, mel_std=2.0)
+
+
+def batch(model):
+    x = torch.randint(1, 50, (2, 9))
+    x_lengths = torch.tensor([9, 6])
+    frames = model.padded_length(41)
+    y = torch.randn(2, 100, frames)
+    y_lengths = torch.tensor([41, 30])
+    y[1, :, 30:] = 0
+    return x, x_lengths, y, y_lengths
+
+
+def test_size_is_close_to_matcha(model):
+    n = sum(p.numel() for p in model.parameters())
+    assert 17e6 < n < 21e6, n
+
+
+def test_losses_are_finite_and_reach_every_part(model):
+    model.train()
+    model.zero_grad()
+    losses = model(*batch(model))
+    assert set(losses) == {"duration", "prior", "flow"}
+    assert all(torch.isfinite(v) for v in losses.values())
+    sum(losses.values()).backward()
+    for name in ("encoder.emb", "encoder.proj_w", "encoder.encoder", "decoder.final_proj"):
+        grads = [p.grad for n, p in model.named_parameters() if n.startswith(name)]
+        assert any(g is not None and g.abs().sum() > 0 for g in grads), name
+
+
+def test_synthesis_shapes_and_length_scale(model):
+    model.eval()
+    x, x_lengths, _, _ = batch(model)
+    mel, lengths = model.synthesise(x, x_lengths, n_steps=2)
+    assert mel.shape[:2] == (2, 100) and mel.shape[2] == int(lengths.max())
+    assert torch.isfinite(mel).all()
+    torch.manual_seed(0)
+    _, slow = model.synthesise(x, x_lengths, n_steps=2, length_scale=2.0)
+    assert (slow >= 2 * lengths - x_lengths).all()  # durations are rounded up per symbol
+
+
+def test_decoder_output_is_zero_on_padded_frames(model):
+    # GroupNorm sees padded frames, so real frames shift slightly with padding (as in Matcha);
+    # what must hold is that padding itself stays silent.
+    model.eval()
+    mask = torch.zeros(1, 1, 40)
+    mask[..., :30] = 1
+    out = model.decoder(torch.randn(1, 100, 40), mask, torch.randn(1, 100, 40), torch.tensor([0.3]))
+    assert out[..., 30:].abs().max() == 0

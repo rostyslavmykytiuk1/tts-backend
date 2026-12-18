@@ -28,9 +28,18 @@ for a in release["assets"]:
         print(a["id"], a["name"], a["size"])
 PY
 while read -r id name size; do
+    if [ -f "$OUT/$name" ] && [ "$(wc -c < "$OUT/$name" | tr -d ' ')" = "$size" ]; then
+        echo "already have $name"; continue
+    fi
     echo "downloading $name ($((size / 1000000)) MB)"
-    curl -fL --retry 3 -C - -H @"$header" -H "Accept: application/octet-stream" \
-        -o "$OUT/$name" "https://api.github.com/repos/$REPO/releases/assets/$id"
+    for attempt in 1 2 3 4 5; do  # a dropped connection resumes where it stopped
+        curl -fL -C - -H @"$header" -H "Accept: application/octet-stream" \
+            -o "$OUT/$name" "https://api.github.com/repos/$REPO/releases/assets/$id" && break
+        if [ "$attempt" = 5 ]; then
+            echo "download of $name failed; run this script again to resume" >&2; exit 1
+        fi
+        echo "connection problem; retrying $name ($((attempt + 1)) of 5)"; sleep 5
+    done
 done < "$OUT/.assets.txt"
 
 cd "$OUT"

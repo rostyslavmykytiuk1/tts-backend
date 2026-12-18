@@ -8,7 +8,7 @@ It takes you from a Linux machine with the NVIDIA driver installed to a trained 
 
 1. [What you are building](#1-what-you-are-building)
 2. [What you need](#2-what-you-need)
-3. [Install from the bundle](#3-install-from-the-bundle)
+3. [Install from the package archive](#3-install-from-the-package-archive)
 4. [Folder layout: where everything goes](#4-folder-layout-where-everything-goes)
 5. [Your recordings: what kind and how much](#5-your-recordings-what-kind-and-how-much)
 6. [Step 1: write the experiment config](#6-step-1-write-the-experiment-config)
@@ -44,16 +44,16 @@ Training on a CPU only is far too slow to be useful.
 
 Expected training time for about 100 hours of recordings on one RTX 3090: about 2 days in total (the vocoder about 6 hours, then the acoustic model about 36 hours). Slower GPUs take longer.
 
-## 3. Install from the bundle
+## 3. Install from the package archive
 
-The bundle is about 5.9 GB. It contains Python, every package, the model files and this project. It comes as three parts under 2 GB each, because USB drives formatted as FAT32 (a common default) cannot hold a file over 4 GB. Use a drive with at least 6 GB free.
+The package archive is about 5.9 GB. It contains Python, every package, the model files and this project. It comes as three parts under 2 GB each, because USB drives formatted as FAT32 (a common default) cannot hold a file over 4 GB. Use a drive with at least 6 GB free.
 
 **Getting it,** on any computer with internet:
 
-- **Browser:** log in to GitHub, open the `tts-backend` repository, then **Releases**, and open the newest **lighttts bundle**. Download every file under **Assets** into one folder.
+- **Browser:** log in to GitHub, open the `tts-backend` repository, then **Releases**, and open the newest **lighttts packages**. Download every file under **Assets** into one folder.
 - **Command line:** with a copy of this repository and a GitHub token that can read it, one command downloads the parts and checks them:
   ```bash
-  GITHUB_TOKEN=<your token> scripts/download_bundle.sh ~/Downloads/lighttts-bundle
+  GITHUB_TOKEN=<your token> scripts/download_packages.sh ~/Downloads/lighttts-packages
   ```
 
 Copy the whole folder (the `.part-0`, `.part-1`, `.part-2`, `.sha256` and `HOW-TO-INSTALL.txt` files) to the machine you will train on.
@@ -61,21 +61,21 @@ Copy the whole folder (the `.part-0`, `.part-1`, `.part-2`, `.sha256` and `HOW-T
 **Installing it** on that machine, inside that folder:
 
 ```bash
-cat lighttts-bundle.tar.part-* > lighttts-bundle.tar
-sha256sum -c lighttts-bundle.tar.sha256      # must print: lighttts-bundle.tar: OK
-tar -xf lighttts-bundle.tar                  # creates the folder lighttts-bundle
-cd lighttts-bundle
-./install.sh ~/lighttts                      # installs into ~/lighttts; takes a few minutes
+cat lighttts-packages.tar.part-* > lighttts-packages.tar
+sha256sum -c lighttts-packages.tar.sha256   # must print: lighttts-packages.tar: OK
+tar -xf lighttts-packages.tar               # creates the folder lighttts-packages
+cd lighttts-packages
+./install.sh ~/lighttts                     # installs into ~/lighttts; takes a few minutes
 cd ~/lighttts
-scripts/selftest.sh                          # about 3 minutes; must end with "self-test passed"
-source .venv/bin/activate                    # do this in every new terminal before running commands
+scripts/selftest.sh                         # about 3 minutes; must end with "self-test passed"
+source .venv/bin/activate                   # do this in every new terminal before running commands
 ```
 
 From now on, run every command from `~/lighttts` with the environment activated: in each new terminal, first run `cd ~/lighttts && source .venv/bin/activate`.
 
 If `sha256sum` prints `FAILED`, a part was damaged in transfer: copy or download the parts again.
 
-The self-test cuts off the network (or, where Linux does not allow that, blocks web access) to prove nothing needs downloading, runs the test suite, then prepares, trains, exports and synthesizes a tiny made-up dataset. If it passes, the installation is complete. You may then delete the extracted `lighttts-bundle` folder and the joined `.tar` file. Keep the `.part-*`, `.sha256` and `HOW-TO-INSTALL.txt` files if you will install the voice on other computers (Step 6).
+The self-test cuts off the network (or, where Linux does not allow that, blocks web access) to prove nothing needs downloading, runs the test suite, then prepares, trains, exports and synthesizes a tiny made-up dataset. If it passes, the installation is complete. You may then delete the extracted `lighttts-packages` folder and the joined `.tar` file. Keep the `.part-*`, `.sha256` and `HOW-TO-INSTALL.txt` files if you will install the voice on other computers (Step 6).
 
 Check that the GPU is visible:
 
@@ -235,7 +235,7 @@ Open `data/mydata/report.md`. Check:
 
 ### Check transcripts against the audio (recommended)
 
-Whisper, a speech recognizer included in the bundle, listens to a random sample and compares what it hears with your text:
+Whisper, a speech recognizer included in the package archive, listens to a random sample and compares what it hears with your text:
 
 ```bash
 python -m lighttts.data.check_transcripts --manifest data/mydata/train.jsonl \
@@ -321,7 +321,8 @@ Each step then uses half as many clips and runs about twice as fast, so the tota
 ### Watch progress
 
 ```bash
-tail -f runs/mydata.out                   # Ctrl+C stops watching, not training
+tail -f runs/mydata_vocoder.out           # the vocoder; Ctrl+C stops watching, not training
+tail -f runs/mydata.out                   # the acoustic model, once it runs
 tensorboard --logdir runs                 # then open http://localhost:6006 in a browser
 nvidia-smi                                # GPU use and memory
 ```
@@ -384,7 +385,7 @@ python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0500000.pt \
     --vocoder runs/mydata_vocoder/vocoder_0100000.pt --out exported/mydata
 ```
 
-The export checks itself against the original model and fails loudly if they differ. `exported/mydata` (about 215 MB; about 128 MB with the smaller size) is the finished voice: copy that folder to any Linux computer with this project installed from the same bundle ([section 3](#3-install-from-the-bundle); skip the GPU check). No GPU and no PyTorch are needed to use it.
+The export checks itself against the original model and fails loudly if they differ. `exported/mydata` (about 215 MB; about 128 MB with the smaller size) is the finished voice: copy that folder to any Linux computer with this project installed from the same package archive ([section 3](#3-install-from-the-package-archive); skip the GPU check). No GPU and no PyTorch are needed to use it.
 
 From the command line:
 

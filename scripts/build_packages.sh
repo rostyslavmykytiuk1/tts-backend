@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Build a folder that installs lighttts on a Linux x86_64 machine with no internet.
 # Run from the project root on an online Linux x86_64 machine:
-#   scripts/build_bundle.sh [output folder, default dist/lighttts-bundle]
+#   scripts/build_packages.sh [output folder, default dist/lighttts-packages]
 # Copy the output folder to the target machine and run install.sh inside it.
 set -euo pipefail
 
-OUT=$(realpath -m "${1:-dist/lighttts-bundle}")
-# Never wipe a folder that is not an earlier bundle (".", ~/Downloads, a USB drive ...).
-if [ -e "$OUT" ] && ! [ -f "$OUT/.lighttts-bundle" ] \
+OUT=$(realpath -m "${1:-dist/lighttts-packages}")
+# Never wipe a folder that is not an earlier package folder (".", ~/Downloads, a USB drive ...).
+if [ -e "$OUT" ] && ! [ -f "$OUT/.lighttts-packages" ] \
         && ! { [ -f "$OUT/install.sh" ] && [ -f "$OUT/requirements.txt" ]; }; then
-    echo "refusing to overwrite $OUT: it exists and is not an earlier bundle" >&2; exit 1
+    echo "refusing to overwrite $OUT: it exists and is not an earlier package folder" >&2; exit 1
 fi
-# The bundle must match a commit, so a fix is never shipped half-done.
+# The packages must match a commit, so a fix is never shipped half-done.
 if [ -n "$(git status --porcelain 2>/dev/null)" ] && [ "${ALLOW_DIRTY:-0}" != 1 ]; then
     echo "uncommitted changes: commit first (or set ALLOW_DIRTY=1 for a test build)" >&2; exit 1
 fi
@@ -23,13 +23,13 @@ fi
     || scripts/download_models.sh
 rm -rf "$OUT"
 mkdir -p "$OUT/wheels" "$OUT/bin" "$OUT/models" "$OUT/project"
-touch "$OUT/.lighttts-bundle"  # marks the folder as ours, so a failed build can be rerun
+touch "$OUT/.lighttts-packages"  # marks the folder as ours, so a failed build can be rerun
 
 echo "== uv and a standalone Python 3.12"
 cp "$(command -v uv)" "$OUT/bin/uv"
 UV_PYTHON_INSTALL_DIR="$OUT/python" uv python install 3.12
 # uv adds a convenience link with an absolute path into this folder; it would break after
-# the bundle moves, so keep only the real cpython-3.12.<patch> folder.
+# the folder moves, so keep only the real cpython-3.12.<patch> folder.
 find "$OUT/python" -mindepth 1 -maxdepth 1 \( -type l -o -name ".lock" -o -name ".temp" \) \
     -exec rm -rf {} +
 PY=$(ls -d "$OUT"/python/cpython-3.12.*/bin/python3.12 | head -1)
@@ -60,9 +60,9 @@ cp -r src configs eval scripts tests pyproject.toml uv.lock README.md GUIDE.md .
     "$OUT/project/"
 if [ -d exported ]; then cp -r exported "$OUT/project/"; fi  # ready-made English demo model
 find "$OUT/project" -name __pycache__ -prune -exec rm -rf {} +
-cp scripts/bundle_install.sh "$OUT/install.sh"
+cp scripts/packages_install.sh "$OUT/install.sh"
 printf 'commit %s\nbuilt %s\n' "$(git rev-parse HEAD 2>/dev/null || echo unknown)" \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$OUT/BUILD_INFO.txt"
 
 du -sh "$OUT" "$OUT"/wheels "$OUT"/models "$OUT"/python
-echo "bundle ready: $OUT"
+echo "packages ready: $OUT"

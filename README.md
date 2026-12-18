@@ -4,16 +4,16 @@ A lightweight, language-agnostic text-to-speech backend that trains and runs on 
 
 - **Acoustic model:** Matcha-TTS design, about 40 M parameters by default, sized for about 100 hours of one speaker. A Transformer text encoder, monotonic alignment search, a duration predictor and a flow-matching decoder produce 100-band mel spectrograms.
 - **Vocoder:** Vocos, 13.5 M parameters, turns mel spectrograms into 24 kHz audio.
-- **Input:** characters. The symbol list is built from the training transcripts, so any language trains with the same code.
+- **Input:** characters. The symbol list is built from the training transcripts, so any language trains with the same code. The whole pipeline was also checked on Chinese text (over a thousand distinct characters, no spaces between words).
 - **Inference:** CPU, through ONNX Runtime.
 
-**New here? Read [GUIDE.md](GUIDE.md):** a step-by-step guide from installing the bundle to a finished voice, with what recordings to prepare, how much, where to put them, every command, and troubleshooting.
+**New here? Read [GUIDE.md](GUIDE.md):** a step-by-step guide from installing the package archive to a finished voice, with what recordings to prepare, how much, where to put them, every command, and troubleshooting.
 
 ## Runs locally
 
 - Training, inference and evaluation make no network calls. Model files are read from the local `models/` folder.
-- Packages, Python and model files ship as one bundle, installed by a single script with nothing to download (see "Installing from the bundle").
-- Without the bundle, setup needs internet once (below).
+- Packages, Python and model files ship as one package archive, installed by a single script with nothing to download (see "Installing from the package archive").
+- Without the package archive, setup needs internet once (below).
 
 ## Status
 
@@ -23,7 +23,8 @@ A lightweight, language-agnostic text-to-speech backend that trains and runs on 
 | 1 | Data preparation and character tokenizer | Done |
 | 2 | Model code and CPU overfit test | Done |
 | 3 | English test training run on a GPU | Done |
-| 4 | ONNX export, install bundle, training guide | Done |
+| 4 | ONNX export, package archive, training guide | Done |
+| 5 | Default size for about 100 hours, 16 GB GPU check, Chinese pipeline check | Done |
 
 ## English test results
 
@@ -42,7 +43,7 @@ The listener is Whisper large-v3-turbo; most of its remaining "errors" are numbe
 - On 50 robustness sentences, 3 failed, all unusual short input ("Yes.", "Why?" and "Ha ha ha, that was funny."), which LJSpeech hardly contains.
 - At 25k steps, intelligibility was already within target (1.24 times real).
 
-The exported voice (`exported/ljspeech`, about 128 MB) runs on a Ryzen 5 3600 CPU at a real-time factor of 0.058 with 4 threads, about 17 times faster than real time. It ships in the bundle as a demo.
+The exported voice (`exported/ljspeech`, about 128 MB) runs on a Ryzen 5 3600 CPU at a real-time factor of 0.058 with 4 threads, about 17 times faster than real time. It ships in the package archive as a demo.
 
 ## Setup (needs internet once)
 
@@ -53,32 +54,32 @@ uv run pytest
 scripts/download_models.sh     # Vocos weights and the Whisper model, into models/
 ```
 
-## Installing from the bundle
+## Installing from the package archive
 
-The bundle holds the uv tool, a standalone Python 3.12, every package wheel (CUDA 12.6 PyTorch included), the model files and a copy of the project. A ready-made bundle is published as a private release of this repository, in parts under 2 GB (about 5.9 GB in all); `GITHUB_TOKEN=<token> scripts/download_bundle.sh <folder>` downloads the parts and checks them.
+The package archive holds the uv tool, a standalone Python 3.12, every package wheel (CUDA 12.6 PyTorch included), the model files and a copy of the project. A ready-made package archive is published as a private release of this repository, in parts under 2 GB (about 5.9 GB in all); `GITHUB_TOKEN=<token> scripts/download_packages.sh <folder>` downloads the parts and checks them.
 
 Copy the parts, the `.sha256` file and `HOW-TO-INSTALL.txt` to the target machine and run:
 
 ```bash
-cat lighttts-bundle.tar.part-* > lighttts-bundle.tar
-sha256sum -c lighttts-bundle.tar.sha256
-tar -xf lighttts-bundle.tar
-lighttts-bundle/install.sh ~/lighttts
+cat lighttts-packages.tar.part-* > lighttts-packages.tar
+sha256sum -c lighttts-packages.tar.sha256
+tar -xf lighttts-packages.tar
+lighttts-packages/install.sh ~/lighttts
 cd ~/lighttts && scripts/selftest.sh
 source .venv/bin/activate      # then run python -m lighttts.<module> instead of uv run python -m ...
 ```
 
 The self-test cuts the network where the system allows it, otherwise blocks web access, to prove nothing needs downloading; it runs the tests, then prepares, trains, exports and synthesizes a tiny dataset.
 
-### Building and publishing a bundle
+### Building and publishing the package archive
 
-On any online Linux x86_64 machine, from the project root of a clean, committed checkout:
+On any Linux x86_64 machine with internet, from the project root of a clean, committed checkout:
 
 ```bash
-scripts/build_bundle.sh dist/lighttts-bundle
+scripts/build_packages.sh dist/lighttts-packages
 ```
 
-It includes the English demo voice from `exported/ljspeech`, which is not in git: export it first (see "CPU inference with ONNX"), or set `NO_DEMO=1` to build without it. `ALLOW_DIRTY=1` allows uncommitted changes, for test builds only. Install it with `dist/lighttts-bundle/install.sh ~/lighttts`, or publish it as a release with `GITHUB_TOKEN=<token> TAG=<release tag> scripts/publish_bundle.sh dist/lighttts-bundle`.
+It includes the English demo voice from `exported/ljspeech`, which is not in git: export it first (see "CPU inference with ONNX"), or set `NO_DEMO=1` to build without it. `ALLOW_DIRTY=1` allows uncommitted changes, for test builds only. Install it with `dist/lighttts-packages/install.sh ~/lighttts`, or publish it as a release with `GITHUB_TOKEN=<token> TAG=<release tag> scripts/publish_packages.sh dist/lighttts-packages`.
 
 ## Your training data
 
@@ -293,7 +294,7 @@ src/lighttts/
   utils.py          seeding, logging, TensorBoard metrics
 tests/              unit tests
 eval/               English test sentences
-scripts/            GPU machine setup, bundle build, download, install and self-test
+scripts/            GPU machine setup, package build, download, install and self-test
 data/               datasets (not in git)
 models/             model files: Vocos weights, Whisper (not in git)
 runs/               checkpoints and logs (not in git)

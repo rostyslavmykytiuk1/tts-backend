@@ -1,5 +1,7 @@
 # Defaults for every experiment. Experiment files override what they need.
-# Values match the Matcha-TTS defaults and the Vocos 24 kHz feature config.
+# Audio features match the Vocos 24 kHz config. The acoustic model is sized for about
+# 100 hours of one speaker (about 40 M parameters); configs/ljspeech.yaml uses the smaller
+# Matcha-TTS size (about 18 M), which suits about 20 hours.
 
 audio:
   sample_rate: 24000
@@ -23,10 +25,10 @@ data:
 
 model:
   encoder:
-    n_channels: 192
-    filter_channels: 768
+    n_channels: 256
+    filter_channels: 1024
     n_heads: 2
-    n_layers: 6
+    n_layers: 8
     kernel_size: 3
     p_dropout: 0.1
     use_prenet: true
@@ -35,7 +37,7 @@ model:
     kernel_size: 3
     p_dropout: 0.1
   decoder:
-    channels: [256, 256]
+    channels: [384, 384]
     dropout: 0.05
     attention_head_dim: 64
     n_blocks: 1

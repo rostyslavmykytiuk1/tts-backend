@@ -12,3 +12,13 @@ text:
 data:
   train_manifest: data/ljspeech/train.jsonl
   val_manifest: data/ljspeech/val.jsonl
+
+# The smaller Matcha-TTS size (about 18 M parameters) used in the English test; it suits
+# about 20 hours of data. base.yaml defaults to a larger model for about 100 hours.
+model:
+  encoder:
+    n_channels: 192
+    filter_channels: 768
+    n_layers: 6
+  decoder:
+    channels: [256, 256]

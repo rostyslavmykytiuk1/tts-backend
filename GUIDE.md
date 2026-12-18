@@ -1,14 +1,14 @@
-# lighttts guide: train and use your own voice, offline
+# lighttts guide: train and use your own voice
 
-This guide is for junior developers who will train and use the voice on an offline machine. You need basic Linux terminal skills: changing folders, running commands, editing a text file. No machine-learning background is needed; the terms used are explained in the [Glossary](#15-glossary).
+This guide is for developers who will train and use the voice. You need basic Linux terminal skills: changing folders, running commands, editing a text file. No machine-learning background is needed; the terms used are explained in the [Glossary](#15-glossary).
 
-It takes you from a Linux machine with the NVIDIA driver installed to a trained voice that speaks any text you give it. Everything runs without internet. Follow the steps in order; each one says what to run and what to check before moving on, and long ones say how long they take. If something goes wrong, check [Troubleshooting](#13-troubleshooting) first.
+It takes you from a Linux machine with the NVIDIA driver installed to a trained voice that speaks any text you give it. Follow the steps in order; each one says what to run and what to check before moving on, and long ones say how long they take. If something goes wrong, check [Troubleshooting](#13-troubleshooting) first.
 
 ## Contents
 
 1. [What you are building](#1-what-you-are-building)
 2. [What you need](#2-what-you-need)
-3. [Install from the offline bundle](#3-install-from-the-offline-bundle)
+3. [Install from the bundle](#3-install-from-the-bundle)
 4. [Folder layout: where everything goes](#4-folder-layout-where-everything-goes)
 5. [Your recordings: what kind and how much](#5-your-recordings-what-kind-and-how-much)
 6. [Step 1: write the experiment config](#6-step-1-write-the-experiment-config)
@@ -26,7 +26,7 @@ It takes you from a Linux machine with the NVIDIA driver installed to a trained 
 
 A text-to-speech system has two networks:
 
-- The **acoustic model** (about 18 M parameters) reads text, one character at a time, and draws a *mel spectrogram*: a picture of the sound over time. It learns how long each character lasts and what it sounds like.
+- The **acoustic model** (about 40 M parameters, sized for about 100 hours of recordings) reads text, one character at a time, and draws a *mel spectrogram*: a picture of the sound over time. It learns how long each character lasts and what it sounds like.
 - The **vocoder** (Vocos, 13.5 M parameters) turns that picture into audio you can hear, at 24 kHz.
 
 You train both on your recordings. The acoustic model always starts from zero. The vocoder starts from ready-made weights that model sound in general (not any language) and adapts to your speaker. The finished voice runs on an ordinary CPU, about 17 times faster than real time.
@@ -37,37 +37,37 @@ The model reads characters, not words or dictionary pronunciations. So it works 
 
 | For | Hardware |
 | --- | --- |
-| Training | Linux x86_64, one NVIDIA GPU with 12 GB or more (24 GB recommended, e.g. RTX 3090 or 4090), NVIDIA driver 560 or newer, 32 GB RAM, 100 GB free disk |
+| Training | Linux x86_64, one NVIDIA GPU with 16 GB or more (e.g. RTX 3090, 4090 or 4060 Ti 16 GB; 12 GB works with a smaller batch, see [GPU memory](#gpu-memory)), NVIDIA driver 560 or newer, 32 GB RAM, 150 GB free disk |
 | Using a trained voice | Any Linux x86_64 computer; no GPU needed |
 
 Training on a CPU only is far too slow to be useful.
 
-Expected training time for about 20 hours of recordings on one RTX 3090: roughly 1 to 1.5 days in total.
+Expected training time for about 100 hours of recordings on one RTX 3090: about 2 days in total (the vocoder about 6 hours, then the acoustic model about 36 hours). Slower GPUs take longer.
 
-## 3. Install from the offline bundle
+## 3. Install from the bundle
 
 The bundle is about 5.9 GB. It contains Python, every package, the model files and this project. It comes as three parts under 2 GB each, because USB drives formatted as FAT32 (a common default) cannot hold a file over 4 GB. Use a drive with at least 6 GB free.
 
 **Getting it,** on any computer with internet:
 
-- **Browser:** log in to GitHub, open the `tts-backend` repository, then **Releases**, and open the newest **Offline bundle**. Download every file under **Assets** into one folder.
+- **Browser:** log in to GitHub, open the `tts-backend` repository, then **Releases**, and open the newest **lighttts bundle**. Download every file under **Assets** into one folder.
 - **Command line:** with a copy of this repository and a GitHub token that can read it, one command downloads the parts and checks them:
   ```bash
   GITHUB_TOKEN=<your token> scripts/download_bundle.sh ~/Downloads/lighttts-bundle
   ```
 
-Carry the whole folder (the `.part-0`, `.part-1`, `.part-2`, `.sha256` and `HOW-TO-INSTALL.txt` files) to the offline machine.
+Copy the whole folder (the `.part-0`, `.part-1`, `.part-2`, `.sha256` and `HOW-TO-INSTALL.txt` files) to the machine you will train on.
 
-**Installing it** on the offline machine, inside that folder:
+**Installing it** on that machine, inside that folder:
 
 ```bash
-cat lighttts-offline.tar.part-* > lighttts-offline.tar
-sha256sum -c lighttts-offline.tar.sha256     # must print: lighttts-offline.tar: OK
-tar -xf lighttts-offline.tar                 # creates the folder lighttts-offline
-cd lighttts-offline
+cat lighttts-bundle.tar.part-* > lighttts-bundle.tar
+sha256sum -c lighttts-bundle.tar.sha256      # must print: lighttts-bundle.tar: OK
+tar -xf lighttts-bundle.tar                  # creates the folder lighttts-bundle
+cd lighttts-bundle
 ./install.sh ~/lighttts                      # installs into ~/lighttts; takes a few minutes
 cd ~/lighttts
-scripts/offline_selftest.sh                  # about 3 minutes; must end with "offline self-test passed"
+scripts/selftest.sh                          # about 3 minutes; must end with "self-test passed"
 source .venv/bin/activate                    # do this in every new terminal before running commands
 ```
 
@@ -75,7 +75,7 @@ From now on, run every command from `~/lighttts` with the environment activated:
 
 If `sha256sum` prints `FAILED`, a part was damaged in transfer: copy or download the parts again.
 
-The self-test runs with the network cut off (or, where Linux does not allow that, with web access blocked), runs the test suite, then prepares, trains, exports and synthesizes a tiny made-up dataset. If it passes, the installation is complete. You may then delete the extracted `lighttts-offline` folder and the joined `.tar` file. Keep the `.part-*`, `.sha256` and `HOW-TO-INSTALL.txt` files if you will install the voice on other computers (Step 6).
+The self-test cuts off the network (or, where Linux does not allow that, blocks web access) to prove nothing needs downloading, runs the test suite, then prepares, trains, exports and synthesizes a tiny made-up dataset. If it passes, the installation is complete. You may then delete the extracted `lighttts-bundle` folder and the joined `.tar` file. Keep the `.part-*`, `.sha256` and `HOW-TO-INSTALL.txt` files if you will install the voice on other computers (Step 6).
 
 Check that the GPU is visible:
 
@@ -130,10 +130,11 @@ lighttts does not split long recordings: cut them into clips with an audio edito
 | Under 3 | Not enough |
 | About 5 | Understandable, with mistakes and artifacts |
 | About 10 | Good |
-| About 20 | Close to the best this model reaches |
-| Over 30 | Small gains; cleaner data helps more than more data |
+| About 20 | Very good; use the smaller model size (Step 1) |
+| 50 to 100 | The best this model reaches; the default size is set for this |
+| Over 100 | Small gains; cleaner data helps more than more data |
 
-At about 6 seconds per clip, 20 hours is roughly 12,000 clips. Fifteen clean, consistent hours beat thirty noisy ones.
+At about 6 seconds per clip, 100 hours is roughly 60,000 clips. Fifty clean, consistent hours beat a hundred noisy ones.
 
 ### Recording quality
 
@@ -184,7 +185,7 @@ Create `configs/mydata.yaml`:
 # My voice. Use with: --config configs/base.yaml configs/mydata.yaml
 train:
   run_name: mydata
-  max_steps: 300000
+  max_steps: 500000
 
 text:
   lowercase: true
@@ -193,6 +194,18 @@ text:
 data:
   train_manifest: data/mydata/train.jsonl
   val_manifest: data/mydata/val.jsonl
+```
+
+The default model (about 40 M parameters) is sized for about 100 hours. With about 30 hours or less, a smaller model (about 18 M) learns as well and trains faster; add this to the file:
+
+```yaml
+model:
+  encoder:
+    n_channels: 192
+    filter_channels: 768
+    n_layers: 6
+  decoder:
+    channels: [256, 256]
 ```
 
 `configs/base.yaml` holds every other setting with good defaults. Do not edit it; override settings in your own file or on the command line with `--set` (see [Settings you may change](#12-settings-you-may-change)).
@@ -272,23 +285,38 @@ Repeat until the report looks clean. Time spent here saves days of training on b
 
 ## 8. Step 3: train the vocoder and the acoustic model
 
-The two trainings are independent. Both commands below run in the background (`nohup … &`), so one terminal is enough, and closing it does not stop them.
-
-- **24 GB GPU:** start both now.
-- **Smaller GPU:** start the vocoder, wait until it has finished (about 6 h; the last lines of `runs/mydata_vocoder.out` show the final step), then start the acoustic model.
+The two trainings are independent. Run them one after the other: first the vocoder, then the acoustic model. (Running both at once needs more GPU memory and is not faster in total.) Both commands run in the background (`nohup … &`), so closing the terminal does not stop them.
 
 ```bash
 mkdir -p runs   # install.sh creates it; this is a harmless safety net
 
-# 1. Vocoder: adapts the ready-made weights to your speaker (about 6 h)
+# 1. Vocoder: adapts the ready-made weights to your speaker (about 6 h on an RTX 3090)
 nohup python -m lighttts.train_vocoder --config configs/base.yaml configs/mydata.yaml \
-    --set train.run_name=mydata_vocoder vocoder.max_steps=50000 train.eval_every=10000 \
-          train.ckpt_every=5000 > runs/mydata_vocoder.out 2>&1 &
+    --set train.run_name=mydata_vocoder train.eval_every=10000 train.ckpt_every=5000 \
+    > runs/mydata_vocoder.out 2>&1 &
+```
 
-# 2. Acoustic model: trains from zero (about 17–23 h for 300k steps)
+When it has finished (the last lines of `runs/mydata_vocoder.out` show step 100000), start:
+
+```bash
+# 2. Acoustic model: trains from zero (about 36 h for 500k steps on an RTX 3090)
 nohup python -m lighttts.train_acoustic --config configs/base.yaml configs/mydata.yaml \
     --set train.ckpt_every=5000 > runs/mydata.out 2>&1 &
 ```
+
+### GPU memory
+
+With the default settings the acoustic model needs about 14 GB of GPU memory and the vocoder about 6 GB, so any GPU with 16 GB or more trains both. (Tested on an RTX 3090 with its memory limited to 13.5 GB.)
+
+On a **12 GB GPU**, halve the acoustic model's batch and double its steps. Add to `configs/mydata.yaml`, under `train:`:
+
+```yaml
+  batch_size: 16
+  max_steps: 1000000
+  eval_every: 50000
+```
+
+Each step then uses half as many clips and runs about twice as fast, so the total time stays about the same; snapshot names then count to 1000000. Check memory use with `nvidia-smi`. It may show more than training needs, because PyTorch keeps freed memory for reuse.
 
 ### Watch progress
 
@@ -298,7 +326,7 @@ tensorboard --logdir runs                 # then open http://localhost:6006 in a
 nvidia-smi                                # GPU use and memory
 ```
 
-On an RTX 3090 the acoustic model does about 5 steps per second alone, or about 3.7 while the vocoder trains too. The losses (numbers that measure the model's error) `duration`, `prior` and `flow` should go down quickly at first, then slowly.
+On an RTX 3090 the acoustic model does about 3.9 steps per second and the vocoder about 4.5. The losses (numbers that measure the model's error) `duration`, `prior` and `flow` should go down quickly at first, then slowly.
 
 ### Listen
 
@@ -310,21 +338,21 @@ To stop a run: `pkill -f lighttts.train_acoustic` (or `train_vocoder`). To resum
 
 ### When is it done
 
-The run stops at `max_steps`. You may stop earlier if the samples stop improving between snapshots; any `ema_<step>.pt` can be used in the next steps. 200k–300k steps is a good target for 20 hours of data. To train further after it stops, run the Step 3 command again with a larger limit, for example `--set train.ckpt_every=5000 train.max_steps=400000`; it continues from `latest.pt`.
+The run stops at `max_steps`. You may stop earlier if the samples stop improving between snapshots; any `ema_<step>.pt` can be used in the next steps. 300k–500k steps is a good target for 100 hours of data. To train further after it stops, run the Step 3 command again with a larger limit, for example `--set train.ckpt_every=5000 train.max_steps=700000`; it continues from `latest.pt`.
 
-The commands below use `ema_0300000.pt` and `vocoder_0050000.pt`; use the file names that exist in your `runs/` folders.
+The commands below use `ema_0500000.pt` and `vocoder_0100000.pt`; use the file names that exist in your `runs/` folders.
 
 ## 9. Step 4: fine-tune the vocoder on the model's predictions
 
 **Optional, and keep the result only if Step 5 shows it helps.** The idea: a short extra fine-tune on the acoustic model's own predictions can teach the vocoder to clean up the model's small errors. In the English test it made results slightly *worse* (word error rate 4.8% instead of 4.5%), so the English demo voice does not use it. If you try it, evaluate both vocoders in Step 5 and keep the better one. Use your final acoustic snapshot and your final vocoder:
 
 ```bash
-python -m lighttts.export_gta --checkpoint runs/mydata/ema_0300000.pt \
+python -m lighttts.export_gta --checkpoint runs/mydata/ema_0500000.pt \
     --manifest data/mydata/train.jsonl data/mydata/val.jsonl --out data/mydata/gta
 
 python -m lighttts.train_vocoder --config configs/base.yaml configs/mydata.yaml \
     --set train.run_name=mydata_vocoder_gta vocoder.gta_dir=data/mydata/gta \
-          vocoder.pretrained_dir=runs/mydata_vocoder/vocoder_0050000.pt \
+          vocoder.pretrained_dir=runs/mydata_vocoder/vocoder_0100000.pt \
           vocoder.max_steps=10000 vocoder.learning_rate=1e-4 train.eval_every=5000
 ```
 
@@ -335,8 +363,8 @@ About 10 minutes for the export and 1 hour for the fine-tune. Delete `data/mydat
 Write 30–50 sentences the model has never heard, one per line, as spoken, in `my_sentences.txt`. Include long and short sentences, questions, and words you know are hard. Then:
 
 ```bash
-python -m lighttts.evaluate --checkpoint runs/mydata/ema_0300000.pt \
-    --vocoder runs/mydata_vocoder/vocoder_0050000.pt \
+python -m lighttts.evaluate --checkpoint runs/mydata/ema_0500000.pt \
+    --vocoder runs/mydata_vocoder/vocoder_0100000.pt \
     --manifest data/mydata/test.jsonl --sentences my_sentences.txt \
     --whisper models/faster-whisper-large-v3-turbo --language xx --out runs/eval_mydata
 ```
@@ -352,11 +380,11 @@ To compare snapshots, run it for several `ema_<step>.pt` files, each with its ow
 ## 11. Step 6: export and use the voice
 
 ```bash
-python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0300000.pt \
-    --vocoder runs/mydata_vocoder/vocoder_0050000.pt --out exported/mydata
+python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0500000.pt \
+    --vocoder runs/mydata_vocoder/vocoder_0100000.pt --out exported/mydata
 ```
 
-The export checks itself against the original model and fails loudly if they differ. `exported/mydata` (about 128 MB) is the finished voice: copy that folder to any Linux computer with this project installed from the same offline bundle ([section 3](#3-install-from-the-offline-bundle); skip the GPU check). No GPU and no PyTorch are needed to use it.
+The export checks itself against the original model and fails loudly if they differ. `exported/mydata` (about 128 MB) is the finished voice: copy that folder to any Linux computer with this project installed from the same bundle ([section 3](#3-install-from-the-bundle); skip the GPU check). No GPU and no PyTorch are needed to use it.
 
 From the command line:
 
@@ -386,13 +414,14 @@ Change settings with `--set key=value` after the `--config` files, or in your `c
 
 | Setting | Default | When to change |
 | --- | --- | --- |
-| `train.batch_size` | 32 | Lower to 16 if the GPU runs out of memory |
-| `train.max_steps` | 300000 in the example config | More if samples still improve; fewer for a quick test |
+| `train.batch_size` | 32 | 16 on a 12 GB GPU, with `train.max_steps` doubled (see [GPU memory](#gpu-memory)) |
+| `train.max_steps` | 500000 | More if samples still improve; fewer for a quick test |
 | `train.eval_every` | 25000 | How often samples and `ema_<step>.pt` are written |
 | `train.ckpt_every` | 10000 | How often `latest.pt` is saved; 5000 loses less on a crash |
 | `data.num_workers` | 4 | Raise to 6–8 if the GPU is not near 100% busy |
 | `vocoder.batch_size` | 16 | Lower to 8 on a small GPU, or if the vocoder runs out of memory |
-| `vocoder.max_steps` | 100000 | 30k–50k is usually enough when starting from the ready-made weights |
+| `vocoder.max_steps` | 100000 | 50k–100k is usually enough when starting from the ready-made weights |
+| `model.*` (sizes) | about 40 M parameters | With about 30 hours or less, use the smaller size shown in Step 1 |
 | `text.unicode_form` | NFC | NFD splits characters built from several parts; try it if your script has many combined characters. Set it before Step 2 and prepare again after changing it |
 | `text.lowercase` | true | Set to false only if your script's capitals sound different; prepare again after changing it |
 
@@ -411,14 +440,14 @@ At synthesis time (`onnx_tts` command options, or the matching `synthesize()` ar
 | --- | --- |
 | `No module named lighttts` or `python: command not found` | This terminal has no active environment: `cd ~/lighttts && source .venv/bin/activate`. |
 | `torch.cuda.is_available()` prints `False` | The NVIDIA driver is missing or older than 560. Check with `nvidia-smi`. |
-| `CUDA out of memory` | Another job uses the GPU, or the GPU is small: `--set train.batch_size=16` for the acoustic model, `--set vocoder.batch_size=8` for the vocoder, and run the two trainings one after the other. |
+| `CUDA out of memory` | Another program uses the GPU (check with `nvidia-smi`), the two trainings run at the same time, or the GPU has less than 16 GB: use the 12 GB settings in [GPU memory](#gpu-memory), and `--set vocoder.batch_size=8` for the vocoder. |
 | "was prepared with text settings ... but the config asks for ..." | The dataset and the config disagree on `text.unicode_form` or `text.lowercase`. Prepare again with your config (Step 2). |
 | Training is slow and the GPU is not near 100% | The CPU cannot feed it: `--set data.num_workers=8`. |
 | Samples mumble, skip or repeat words | Transcripts do not match the audio. Run the Whisper check and fix or exclude clips. |
 | One word is always mispronounced | It is rare in the training text. Add recordings containing it, or write it differently (as it sounds). |
 | Numbers are skipped or wrong | Digits reached the model. Write numbers as words, in the data and in the input text. |
 | "skipping characters the model never saw" | The input contains characters missing from the training text. Rewrite them as words. |
-| Buzzy or metallic sound | Train the vocoder longer: run its Step 3 command again with `vocoder.max_steps=100000`; it continues from its last save and writes `runs/mydata_vocoder/vocoder_0100000.pt`. Use that file instead of `vocoder_0050000.pt` in Steps 5 and 6. Or try Step 4 and keep it only if it evaluates better. |
+| Buzzy or metallic sound | Train the vocoder longer: run its Step 3 command again with `vocoder.max_steps=150000`; it continues from its last save and writes `runs/mydata_vocoder/vocoder_0150000.pt`. Use that file instead of `vocoder_0100000.pt` in Steps 5 and 6. Or try Step 4 and keep it only if it evaluates better. |
 | Training stopped (crash, reboot) | Run the same command again; it resumes from `latest.pt`. |
 | Disk full | Delete old `ema_<step>.pt` snapshots you do not need, and `data/mydata/gta` after Step 4. |
 
@@ -435,32 +464,32 @@ python -m lighttts.data.check_transcripts --manifest data/mydata/train.jsonl \
     --device cuda --compute-type float16
 # long runs: use the nohup form from Step 3
 python -m lighttts.train_vocoder $C --set train.run_name=mydata_vocoder \
-    vocoder.max_steps=50000 train.eval_every=10000 train.ckpt_every=5000
-python -m lighttts.train_acoustic $C --set train.ckpt_every=5000
-python -m lighttts.export_gta --checkpoint runs/mydata/ema_0300000.pt \
+    train.eval_every=10000 train.ckpt_every=5000                             # first
+python -m lighttts.train_acoustic $C --set train.ckpt_every=5000              # then
+python -m lighttts.export_gta --checkpoint runs/mydata/ema_0500000.pt \
     --manifest data/mydata/train.jsonl data/mydata/val.jsonl --out data/mydata/gta  # optional
 python -m lighttts.train_vocoder $C --set train.run_name=mydata_vocoder_gta \
-    vocoder.gta_dir=data/mydata/gta vocoder.pretrained_dir=runs/mydata_vocoder/vocoder_0050000.pt \
+    vocoder.gta_dir=data/mydata/gta vocoder.pretrained_dir=runs/mydata_vocoder/vocoder_0100000.pt \
     vocoder.max_steps=10000 vocoder.learning_rate=1e-4 train.eval_every=5000      # optional
-python -m lighttts.evaluate --checkpoint runs/mydata/ema_0300000.pt \
-    --vocoder runs/mydata_vocoder/vocoder_0050000.pt --manifest data/mydata/test.jsonl \
+python -m lighttts.evaluate --checkpoint runs/mydata/ema_0500000.pt \
+    --vocoder runs/mydata_vocoder/vocoder_0100000.pt --manifest data/mydata/test.jsonl \
     --sentences my_sentences.txt --whisper models/faster-whisper-large-v3-turbo \
     --language xx --out runs/eval_mydata
-python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0300000.pt \
-    --vocoder runs/mydata_vocoder/vocoder_0050000.pt --out exported/mydata
+python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0500000.pt \
+    --vocoder runs/mydata_vocoder/vocoder_0100000.pt --out exported/mydata
 python -m lighttts.onnx_tts --model exported/mydata --text "..." --out out.wav
 # quick test straight from a snapshot, without exporting:
-python -m lighttts.synthesize --checkpoint runs/mydata/ema_0300000.pt \
-    --vocoder runs/mydata_vocoder/vocoder_0050000.pt --text "..." --out out.wav
+python -m lighttts.synthesize --checkpoint runs/mydata/ema_0500000.pt \
+    --vocoder runs/mydata_vocoder/vocoder_0100000.pt --text "..." --out out.wav
 ```
 
-Replace the step numbers in file names (`0300000`, `0050000`) with the ones that exist in your `runs/` folders. Every command prints its full help with `--help`.
+Replace the step numbers in file names (`0500000`, `0100000`) with the ones that exist in your `runs/` folders. Every command prints its full help with `--help`.
 
 ## 15. Glossary
 
 - **Clip:** one short recording with its transcript.
 - **Manifest:** a `.jsonl` file listing clips, one per line, with each clip's ID, audio file and text (`train.jsonl`, `val.jsonl`, `test.jsonl`).
-- **Parameters, weights:** the numbers inside a network that training adjusts. "18 M parameters" means 18 million of them.
+- **Parameters, weights:** the numbers inside a network that training adjusts. "40 M parameters" means 40 million of them.
 - **Mel spectrogram:** a picture of sound: how much energy each pitch band has, about 94 times per second. The acoustic model draws it; the vocoder turns it into audio.
 - **Acoustic model:** the network that turns text into a mel spectrogram.
 - **Vocoder:** the network that turns a mel spectrogram into audio.

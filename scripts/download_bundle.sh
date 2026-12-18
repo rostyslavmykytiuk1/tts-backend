@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Download the offline bundle parts from the private GitHub release and check them.
+# Download the bundle parts from the private GitHub release and check them.
 # The parts (each under 2 GB, so they fit any USB drive) are kept; join them on the
-# offline machine as HOW-TO-INSTALL.txt says. Needs a GitHub token that can read the
+# target machine as HOW-TO-INSTALL.txt says. Needs a GitHub token that can read the
 # repository, in GITHUB_TOKEN:
 #   GITHUB_TOKEN=... scripts/download_bundle.sh [output folder, default .]
 # Optional: TAG (default: the latest release), ONLY (download only names matching a pattern).
@@ -34,13 +34,13 @@ while read -r id name size; do
 done < "$OUT/.assets.txt"
 
 cd "$OUT"
-if ls lighttts-offline.tar.part-* >/dev/null 2>&1; then
+if ls lighttts-bundle.tar.part-* >/dev/null 2>&1; then
     # check the parts as one stream, without writing a joined copy
-    expected=$(cut -d' ' -f1 lighttts-offline.tar.sha256)
-    actual=$(cat lighttts-offline.tar.part-* | sha256sum | cut -d' ' -f1)
+    expected=$(cut -d' ' -f1 lighttts-bundle.tar.sha256)
+    actual=$(cat lighttts-bundle.tar.part-* | sha256sum | cut -d' ' -f1)
     if [ "$expected" != "$actual" ]; then
-        echo "checksum mismatch: delete the lighttts-offline.tar.part-* files and run again" >&2
+        echo "checksum mismatch: delete the lighttts-bundle.tar.part-* files and run again" >&2
         exit 1
     fi
-    echo "parts checked: OK. Copy this folder to the offline machine and follow HOW-TO-INSTALL.txt"
+    echo "parts checked: OK. Copy this folder to the target machine and follow HOW-TO-INSTALL.txt"
 fi

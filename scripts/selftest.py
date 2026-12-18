@@ -1,5 +1,5 @@
-"""End-to-end offline check: prepare, train, export and synthesize a tiny synthetic dataset.
-Run by scripts/offline_selftest.sh from the installed project folder."""
+"""End-to-end check without network access: prepare, train, export and synthesize a tiny
+synthetic dataset. Run by scripts/selftest.sh from the installed project folder."""
 
 import tempfile
 from pathlib import Path
@@ -38,7 +38,7 @@ def run(tmp: Path) -> None:
     assert max(errors.values()) <= 1e-3, f"ONNX differs from PyTorch: {errors}"
     audio = Synthesizer(tmp / "onnx").synthesize("clip number one.", seed=0)
     assert len(audio) > 0
-    print("offline self-test passed: prepare, train, export and ONNX synthesis all ran offline")
+    print("self-test passed: prepare, train, export and ONNX synthesis all ran without network")
 
 
 if __name__ == "__main__":  # required: data preparation starts worker processes with spawn

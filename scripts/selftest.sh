@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check an installed copy with no network: run the tests, then prepare, train, export and
 # synthesize a tiny synthetic dataset. Run from the installed project folder:
-#   scripts/offline_selftest.sh
+#   scripts/selftest.sh
 set -euo pipefail
 
 # Cut the network completely where Linux allows it (a private network namespace with no
@@ -16,4 +16,4 @@ export HTTP_PROXY=$http_proxy HTTPS_PROXY=$https_proxy no_proxy= NO_PROXY=
 PY=.venv/bin/python
 
 $PY -m pytest -q tests
-$PY scripts/offline_selftest.py
+$PY scripts/selftest.py

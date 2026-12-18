@@ -52,10 +52,10 @@ class DataConfig:
 
 @dataclass
 class EncoderConfig:
-    n_channels: int = 192
-    filter_channels: int = 768
+    n_channels: int = 256
+    filter_channels: int = 1024
     n_heads: int = 2
-    n_layers: int = 6
+    n_layers: int = 8
     kernel_size: int = 3
     p_dropout: float = 0.1
     use_prenet: bool = True
@@ -70,7 +70,7 @@ class DurationConfig:
 
 @dataclass
 class DecoderConfig:
-    channels: list[int] = field(default_factory=lambda: [256, 256])
+    channels: list[int] = field(default_factory=lambda: [384, 384])
     dropout: float = 0.05
     attention_head_dim: int = 64
     n_blocks: int = 1

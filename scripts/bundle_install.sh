@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install lighttts from an offline bundle; needs no internet.
+# Install lighttts from a bundle built by scripts/build_bundle.sh; needs no internet.
 # Usage (inside the bundle folder): ./install.sh [target folder, default ~/lighttts]
 set -euo pipefail
 
@@ -31,4 +31,4 @@ rm -rf .venv
 .venv/bin/python -c "import torch, lighttts; print('installed: torch', torch.__version__, \
 '| CUDA available:', torch.cuda.is_available())"
 echo "done. Activate with: source $TARGET/.venv/bin/activate"
-echo "check it with:      cd $TARGET && scripts/offline_selftest.sh"
+echo "check it with:      cd $TARGET && scripts/selftest.sh"

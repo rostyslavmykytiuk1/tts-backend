@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Build a folder that installs lighttts on a Linux x86_64 machine with no internet.
 # Run from the project root on an online Linux x86_64 machine:
-#   scripts/build_offline_bundle.sh [output folder, default dist/lighttts-offline]
-# Copy the output folder to the offline machine and run install.sh inside it.
+#   scripts/build_bundle.sh [output folder, default dist/lighttts-bundle]
+# Copy the output folder to the target machine and run install.sh inside it.
 set -euo pipefail
 
-OUT=$(realpath -m "${1:-dist/lighttts-offline}")
+OUT=$(realpath -m "${1:-dist/lighttts-bundle}")
 # Never wipe a folder that is not an earlier bundle (".", ~/Downloads, a USB drive ...).
 if [ -e "$OUT" ] && ! [ -f "$OUT/.lighttts-bundle" ] \
         && ! { [ -f "$OUT/install.sh" ] && [ -f "$OUT/requirements.txt" ]; }; then
@@ -60,7 +60,7 @@ cp -r src configs eval scripts tests pyproject.toml uv.lock README.md GUIDE.md .
     "$OUT/project/"
 if [ -d exported ]; then cp -r exported "$OUT/project/"; fi  # ready-made English demo model
 find "$OUT/project" -name __pycache__ -prune -exec rm -rf {} +
-cp scripts/offline_install.sh "$OUT/install.sh"
+cp scripts/bundle_install.sh "$OUT/install.sh"
 printf 'commit %s\nbuilt %s\n' "$(git rev-parse HEAD 2>/dev/null || echo unknown)" \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$OUT/BUILD_INFO.txt"
 

@@ -1,8 +1,12 @@
+from pathlib import Path
+
 import pytest
 import torch
 
 from lighttts.config import load_config
 from lighttts.models.acoustic import AcousticModel
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(scope="module")
@@ -21,9 +25,12 @@ def batch(model):
     return x, x_lengths, y, y_lengths
 
 
-def test_size_is_close_to_matcha(model):
+def test_default_size_suits_100_hours_and_english_config_matches_matcha(model):
     n = sum(p.numel() for p in model.parameters())
-    assert 17e6 < n < 21e6, n
+    assert 38e6 < n < 43e6, n
+    small = AcousticModel(n_vocab=50, cfg=load_config(ROOT / "configs/base.yaml",
+                                                      ROOT / "configs/ljspeech.yaml"))
+    assert 17e6 < sum(p.numel() for p in small.parameters()) < 21e6
 
 
 def test_losses_are_finite_and_reach_every_part(model):

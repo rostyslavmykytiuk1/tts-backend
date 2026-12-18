@@ -1,18 +1,18 @@
 # lighttts
 
-A lightweight, language-agnostic text-to-speech backend that trains and runs fully offline. You train it on your own recordings; after setup, nothing needs internet.
+A lightweight, language-agnostic text-to-speech backend that trains and runs on your own machines. You train it on your own recordings.
 
-- **Acoustic model:** Matcha-TTS design, about 18 M parameters. A Transformer text encoder, monotonic alignment search, a duration predictor and a flow-matching decoder produce 100-band mel spectrograms.
+- **Acoustic model:** Matcha-TTS design, about 40 M parameters by default, sized for about 100 hours of one speaker. A Transformer text encoder, monotonic alignment search, a duration predictor and a flow-matching decoder produce 100-band mel spectrograms.
 - **Vocoder:** Vocos, 13.5 M parameters, turns mel spectrograms into 24 kHz audio.
 - **Input:** characters. The symbol list is built from the training transcripts, so any language trains with the same code.
 - **Inference:** CPU, through ONNX Runtime.
 
-**New here? Read [GUIDE.md](GUIDE.md):** a step-by-step guide from installing the offline bundle to a finished voice, with what recordings to prepare, how much, where to put them, every command, and troubleshooting.
+**New here? Read [GUIDE.md](GUIDE.md):** a step-by-step guide from installing the bundle to a finished voice, with what recordings to prepare, how much, where to put them, every command, and troubleshooting.
 
-## Offline use
+## Runs locally
 
 - Training, inference and evaluation make no network calls. Model files are read from the local `models/` folder.
-- Packages, Python and model files ship as one offline bundle, installed by a single script on a machine with no internet (see "Offline installation").
+- Packages, Python and model files ship as one bundle, installed by a single script with nothing to download (see "Installing from the bundle").
 - Without the bundle, setup needs internet once (below).
 
 ## Status
@@ -23,11 +23,11 @@ A lightweight, language-agnostic text-to-speech backend that trains and runs ful
 | 1 | Data preparation and character tokenizer | Done |
 | 2 | Model code and CPU overfit test | Done |
 | 3 | English test training run on a GPU | Done |
-| 4 | ONNX export, offline bundle, training guide | Done |
+| 4 | ONNX export, install bundle, training guide | Done |
 
 ## English test results
 
-The design was proven on LJSpeech (24 h, one English speaker) on one RTX 3090. The acoustic model trained from zero for 50k steps (about 4 hours, with the vocoder fine-tune running beside it for 30k steps). The whole GPU test cost about $2.
+The design was proven on LJSpeech (24 h, one English speaker) on one RTX 3090, with the smaller 18 M size that suits that amount of data (`configs/ljspeech.yaml`). The acoustic model trained from zero for 50k steps (about 4 hours, with the vocoder fine-tune running beside it for 30k steps). The whole GPU test cost about $2.
 
 | Audio, 100 held-out test sentences | Word error rate | Character error rate |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The listener is Whisper large-v3-turbo; most of its remaining "errors" are numbe
 - On 50 robustness sentences, 3 failed, all unusual short input ("Yes.", "Why?" and "Ha ha ha, that was funny."), which LJSpeech hardly contains.
 - At 25k steps, intelligibility was already within target (1.24 times real).
 
-The exported voice (`exported/ljspeech`, about 128 MB) runs on a Ryzen 5 3600 CPU at a real-time factor of 0.058 with 4 threads, about 17 times faster than real time. It ships in the offline bundle as a demo.
+The exported voice (`exported/ljspeech`, about 128 MB) runs on a Ryzen 5 3600 CPU at a real-time factor of 0.058 with 4 threads, about 17 times faster than real time. It ships in the bundle as a demo.
 
 ## Setup (needs internet once)
 
@@ -53,32 +53,32 @@ uv run pytest
 scripts/download_models.sh     # Vocos weights and the Whisper model, into models/
 ```
 
-## Offline installation
+## Installing from the bundle
 
-The offline bundle holds the uv tool, a standalone Python 3.12, every package wheel (CUDA 12.6 PyTorch included), the model files and a copy of the project. A ready-made bundle is published as a private release of this repository, in parts under 2 GB (about 5.9 GB in all); `GITHUB_TOKEN=<token> scripts/download_bundle.sh <folder>` downloads the parts and checks them.
+The bundle holds the uv tool, a standalone Python 3.12, every package wheel (CUDA 12.6 PyTorch included), the model files and a copy of the project. A ready-made bundle is published as a private release of this repository, in parts under 2 GB (about 5.9 GB in all); `GITHUB_TOKEN=<token> scripts/download_bundle.sh <folder>` downloads the parts and checks them.
 
-Copy the parts, the `.sha256` file and `HOW-TO-INSTALL.txt` to the offline machine and run:
+Copy the parts, the `.sha256` file and `HOW-TO-INSTALL.txt` to the target machine and run:
 
 ```bash
-cat lighttts-offline.tar.part-* > lighttts-offline.tar
-sha256sum -c lighttts-offline.tar.sha256
-tar -xf lighttts-offline.tar
-lighttts-offline/install.sh ~/lighttts
-cd ~/lighttts && scripts/offline_selftest.sh
+cat lighttts-bundle.tar.part-* > lighttts-bundle.tar
+sha256sum -c lighttts-bundle.tar.sha256
+tar -xf lighttts-bundle.tar
+lighttts-bundle/install.sh ~/lighttts
+cd ~/lighttts && scripts/selftest.sh
 source .venv/bin/activate      # then run python -m lighttts.<module> instead of uv run python -m ...
 ```
 
-The self-test cuts the network where the system allows it, otherwise blocks web access; it runs the tests, then prepares, trains, exports and synthesizes a tiny dataset.
+The self-test cuts the network where the system allows it, otherwise blocks web access, to prove nothing needs downloading; it runs the tests, then prepares, trains, exports and synthesizes a tiny dataset.
 
 ### Building and publishing a bundle
 
 On any online Linux x86_64 machine, from the project root of a clean, committed checkout:
 
 ```bash
-scripts/build_offline_bundle.sh dist/lighttts-offline
+scripts/build_bundle.sh dist/lighttts-bundle
 ```
 
-It includes the English demo voice from `exported/ljspeech`, which is not in git: export it first (see "CPU inference with ONNX"), or set `NO_DEMO=1` to build without it. `ALLOW_DIRTY=1` allows uncommitted changes, for test builds only. Install it with `dist/lighttts-offline/install.sh ~/lighttts`, or publish it as a release with `GITHUB_TOKEN=<token> TAG=<release tag> scripts/publish_bundle.sh dist/lighttts-offline`.
+It includes the English demo voice from `exported/ljspeech`, which is not in git: export it first (see "CPU inference with ONNX"), or set `NO_DEMO=1` to build without it. `ALLOW_DIRTY=1` allows uncommitted changes, for test builds only. Install it with `dist/lighttts-bundle/install.sh ~/lighttts`, or publish it as a release with `GITHUB_TOKEN=<token> TAG=<release tag> scripts/publish_bundle.sh dist/lighttts-bundle`.
 
 ## Your training data
 
@@ -97,17 +97,18 @@ Cut at natural pauses between sentences, never mid-word, and leave about 100–3
 
 ### How much
 
-Rough figures for one speaker trained from zero with a model of this size:
+Rough figures for one speaker trained from zero:
 
 | Hours | What to expect |
 | --- | --- |
 | Under 3 | Not enough |
 | About 5 | Understandable, with mistakes and artifacts |
 | About 10 | Good |
-| About 20 | Close to the best this model reaches (LJSpeech is 24 h) |
-| Over 30 | Small gains; cleaner data helps more than more data |
+| About 20 | Very good with the smaller 18 M size (LJSpeech is 24 h) |
+| 50 to 100 | The best this design reaches; the default 40 M size is set for this |
+| Over 100 | Small gains; cleaner data helps more than more data |
 
-At about 6 seconds per clip, 20 hours is roughly 12,000 clips. Fifteen clean, consistent hours beat thirty noisy ones.
+At about 6 seconds per clip, 100 hours is roughly 60,000 clips. Fifty clean, consistent hours beat a hundred noisy ones.
 
 ### Recording
 
@@ -158,17 +159,25 @@ uv run python -m lighttts.data.check_transcripts --manifest data/mydata/train.js
 
 A run's config is built in layers: dataclass defaults, then `configs/base.yaml`, then an experiment file, then command-line overrides given with `--set`, such as `--set train.batch_size=16`. The merged config is saved next to the run's checkpoints. An experiment file names the data; see `configs/ljspeech.yaml`.
 
-## Model size and growing it later
+## Model size and GPU memory
 
-The default sizes (about 18 M parameters for the acoustic model, 13.5 M for the vocoder) suit about 20 hours of one speaker; there, data limits quality more than model size. If you later have much more data from one speaker (50 to 100+ hours), the acoustic model can grow without code changes, because its sizes are config settings:
+The acoustic model's size is a config setting; no code changes are needed to change it.
 
-| Setting | Default | Larger option |
-| --- | --- | --- |
-| `model.decoder.channels` | `[256, 256]` | `[384, 384]` or `[512, 512]` |
-| `model.encoder.n_channels` | 192 | 256 or 384 (must be a multiple of `model.encoder.n_heads`) |
-| `model.encoder.n_layers` | 6 | 8 to 10 |
+| Size | `model.decoder.channels` | `model.encoder.n_channels` | `model.encoder.filter_channels` | `model.encoder.n_layers` | Suits |
+| --- | --- | --- | --- | --- | --- |
+| About 18 M (`configs/ljspeech.yaml`) | `[256, 256]` | 192 | 768 | 6 | Up to about 30 hours |
+| About 40 M (default) | `[384, 384]` | 256 | 1024 | 8 | About 50 to 100+ hours |
+| About 86 M | `[512, 512]` | 384 (with `n_heads: 4`) | 1536 | 10 | Several hundred hours |
 
-For scale: the middle options together give about 37 M parameters, the largest about 68 M (both checked to train and synthesize). A larger model trains more slowly and needs more steps, so compare it with the default on the same data before switching. Several speakers in one model would need speaker embeddings, which are not included yet; that is a code change.
+`model.encoder.n_channels` must be a multiple of `model.encoder.n_heads`. A larger model trains more slowly and needs more steps, so compare it with a smaller one on the same data before switching. The vocoder (13.5 M) stays the same for every size. Several speakers in one model would need speaker embeddings, which are not included; that is a code change.
+
+Measured on an RTX 3090 with the default size and batch (`train.batch_size: 32`):
+
+- The acoustic model needs about 14 GB of GPU memory (it trained at full speed with memory limited to 13.5 GB) and runs about 3.9 steps per second: 500k steps take about 36 hours.
+- The vocoder needs about 6 GB and runs about 4.5 steps per second: its 100k default steps take about 6 hours.
+- Train them one after the other. Together they need about 20 GB and are not faster in total.
+
+So a 16 GB GPU trains with the defaults. On a 12 GB GPU, set `train.batch_size: 16` and double `train.max_steps` and `train.eval_every`; each step is then about twice as fast, so the total time stays about the same.
 
 ## Training the acoustic model
 
@@ -204,7 +213,7 @@ It writes `vocoder_<step>.pt` and copy-synthesis samples. The logged validation 
 ## Synthesis
 
 ```bash
-uv run python -m lighttts.synthesize --checkpoint runs/mydata/ema_0300000.pt \
+uv run python -m lighttts.synthesize --checkpoint runs/mydata/ema_0500000.pt \
     --vocoder runs/mydata_vocoder/vocoder_0100000.pt \
     --text "Text written exactly as it should be spoken." --out out.wav
 ```
@@ -220,7 +229,7 @@ Characters missing from the symbol list are skipped with a warning. Without `--v
 Optional: after the acoustic model is trained, the vocoder can be fine-tuned on the mels the model predicts, to learn to clean up the model's small errors. In the English test this made results slightly worse (word error rate 4.8% instead of 4.5%), so evaluate both vocoders and keep the better one:
 
 ```bash
-uv run python -m lighttts.export_gta --checkpoint runs/mydata/ema_0300000.pt \
+uv run python -m lighttts.export_gta --checkpoint runs/mydata/ema_0500000.pt \
     --manifest data/mydata/train.jsonl data/mydata/val.jsonl --out data/mydata/gta
 uv run python -m lighttts.train_vocoder --config configs/base.yaml configs/mydata.yaml \
     --set train.run_name=mydata_vocoder_gta vocoder.gta_dir=data/mydata/gta \
@@ -233,7 +242,7 @@ The predicted mels use durations found on the real audio, so they line up frame 
 ## Evaluation
 
 ```bash
-uv run python -m lighttts.evaluate --checkpoint runs/mydata/ema_0300000.pt \
+uv run python -m lighttts.evaluate --checkpoint runs/mydata/ema_0500000.pt \
     --vocoder runs/mydata_vocoder/vocoder_0100000.pt --manifest data/mydata/test.jsonl \
     --sentences my_hard_sentences.txt --whisper models/faster-whisper-large-v3-turbo \
     --language xx --out runs/eval_mydata
@@ -244,7 +253,7 @@ With Whisper as the listener it compares real recordings, real recordings passed
 ## CPU inference with ONNX
 
 ```bash
-uv run python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0300000.pt \
+uv run python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0500000.pt \
     --vocoder runs/mydata_vocoder/vocoder_0100000.pt --out exported/mydata
 uv run python -m lighttts.onnx_tts --model exported/mydata \
     --text "Text written exactly as it should be spoken." --out out.wav
@@ -265,7 +274,7 @@ Long text is split into sentences, so the first can play while the rest is made.
 ## Layout
 
 ```
-GUIDE.md            step-by-step guide for training and using a voice offline
+GUIDE.md            step-by-step guide for training and using a voice
 configs/            base.yaml (defaults) and one YAML per experiment
 src/lighttts/
   config.py         typed config: defaults, YAML layers, overrides, validation
@@ -283,7 +292,7 @@ src/lighttts/
   utils.py          seeding, logging, TensorBoard metrics
 tests/              unit tests
 eval/               English test sentences
-scripts/            GPU machine setup, offline bundle build, download, install and self-test
+scripts/            GPU machine setup, bundle build, download, install and self-test
 data/               datasets (not in git)
 models/             model files: Vocos weights, Whisper (not in git)
 runs/               checkpoints and logs (not in git)

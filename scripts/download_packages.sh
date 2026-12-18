@@ -27,6 +27,12 @@ for a in release["assets"]:
     if not only or re.search(only, a["name"]):
         print(a["id"], a["name"], a["size"])
 PY
+if [ -z "${ONLY:-}" ]; then  # parts this release does not have are left from another one
+    for f in "$OUT"/lighttts-packages.tar.part-*; do
+        [ -e "$f" ] || continue
+        grep -q " $(basename "$f") " "$OUT/.assets.txt" || rm -f "$f" "$OUT/.$(basename "$f").id"
+    done
+fi
 while read -r id name size; do
     # .<name>.id records which release file a local copy came from (ids change on every
     # upload): a copy from another release or upload is replaced, never kept or resumed.
@@ -51,7 +57,9 @@ while read -r id name size; do
 done < "$OUT/.assets.txt"
 
 cd "$OUT"
-if ls lighttts-packages.tar.part-* >/dev/null 2>&1; then
+if [ -n "${ONLY:-}" ]; then
+    echo "ONLY is set, so the parts are not checked; run again without ONLY to check them"
+elif ls lighttts-packages.tar.part-* >/dev/null 2>&1; then
     # check the parts as one stream, without writing a joined copy
     expected=$(cut -d' ' -f1 lighttts-packages.tar.sha256)
     actual=$(cat lighttts-packages.tar.part-* | sha256sum | cut -d' ' -f1)
@@ -60,6 +68,6 @@ if ls lighttts-packages.tar.part-* >/dev/null 2>&1; then
         exit 1
     fi
     echo "parts checked: OK. Copy this folder to the target machine and follow HOW-TO-INSTALL.txt"
-elif [ -z "${ONLY:-}" ]; then
+else
     echo "this release has no lighttts-packages.tar parts" >&2; exit 1
 fi

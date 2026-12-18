@@ -179,7 +179,7 @@ Measured on an RTX 3090 with the default size and batch (`train.batch_size: 32`)
 - Train them one after the other. Together they need about 20 GB and are not faster in total.
 - The exported default voice is about 215 MB and runs about 10 times faster than real time on a Ryzen 5 3600 with 4 threads (the 18 M size: 128 MB, about 17 times).
 
-So a 16 GB GPU trains with the defaults. On a 12 GB GPU, set `train.batch_size: 16` and double `train.max_steps` and `train.eval_every`; each step is then about twice as fast, so the total time stays about the same.
+So a 16 GB GPU from the RTX 30 series on trains with the defaults. On a 12 GB GPU, or a 16 GB GPU without bf16 (e.g. T4, V100), set `train.batch_size: 16` and double `train.max_steps` and `train.eval_every`; each step is then about twice as fast, so the total time stays about the same.
 
 ## Training the acoustic model
 
@@ -195,7 +195,7 @@ It writes to `runs/<run_name>/`:
 - `samples/step_<step>/`: a few validation sentences synthesized at that step.
 - `tb/`, `train.log`, `config.yaml`: logs (`uv run tensorboard --logdir runs`) and the merged config.
 
-The acoustic model always trains from zero; only the vocoder starts from ready-made weights. On an NVIDIA GPU it trains in bf16; on a CPU in fp32, which is only practical for tests. Three losses are logged: duration, prior and flow. Listen to the samples: the flow loss is a weak guide to quality.
+The acoustic model always trains from zero; only the vocoder starts from ready-made weights. On an NVIDIA GPU from the RTX 30 series on it trains in bf16; older GPUs (e.g. T4, V100) fall back to fp32 with a warning, and a CPU runs fp32, which is only practical for tests. Three losses are logged: duration, prior and flow. Listen to the samples: the flow loss is a weak guide to quality.
 
 ## Training the vocoder
 

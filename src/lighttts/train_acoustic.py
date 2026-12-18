@@ -30,13 +30,13 @@ from lighttts.text import Tokenizer, check_text_settings, intersperse, load_symb
 from lighttts.utils import MetricWriter, prepare_run_dir, set_seed, single_thread_worker
 
 
-@torch.no_grad()
 def bf16_ok(device: str, precision: str) -> bool:
     """bf16 autocast only on GPUs that support it natively (RTX 30 / A-series and newer)."""
     return (device == "cuda" and precision == "bf16"
             and torch.cuda.is_bf16_supported(including_emulation=False))
 
 
+@torch.no_grad()
 def ema_update(ema: torch.nn.Module, model: torch.nn.Module, decay: float) -> None:
     for e, p in zip(ema.parameters(), model.parameters(), strict=True):
         e.lerp_(p.detach(), 1.0 - decay)
@@ -137,7 +137,8 @@ def main(argv: list[str] | None = None) -> None:
     use_bf16 = bf16_ok(device, cfg.train.precision)
     if device == "cuda" and cfg.train.precision == "bf16" and not use_bf16:
         log.warning("this GPU has no native bf16, so training runs in fp32: slower and with "
-                    "more memory (use train.batch_size=16 on a 16 GB GPU)")
+                    "more memory. On a 16 GB GPU use the 12 GB settings in GUIDE.md: "
+                    "train.batch_size=16 with train.max_steps and train.eval_every doubled")
     model.train()
     started = time.time()
     while step < cfg.train.max_steps:

@@ -68,8 +68,10 @@ def test_train_resume_and_synthesize(tmp_path, monkeypatch):
 
 def test_bf16_only_where_the_gpu_supports_it(monkeypatch):
     from lighttts.train_acoustic import bf16_ok
-    monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda including_emulation=True: False)
-    assert not bf16_ok("cuda", "bf16")  # e.g. T4, V100: fall back to fp32
+    # emulated only (e.g. T4, V100): True with emulation, False without it -> fall back to fp32
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported",
+                        lambda including_emulation=True: including_emulation)
+    assert not bf16_ok("cuda", "bf16")
     monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda including_emulation=True: True)
     assert bf16_ok("cuda", "bf16")
     assert not bf16_ok("cuda", "fp32") and not bf16_ok("cpu", "bf16")

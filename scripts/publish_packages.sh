@@ -27,7 +27,8 @@ cat > "$WORK/HOW-TO-INSTALL.txt" <<TXT
 lighttts packages $TAG (Linux x86_64; training needs an NVIDIA GPU, driver 560 or newer)
 $(cat "$PKG/BUILD_INFO.txt" 2>/dev/null)
 
-1. Download every file of this release into one folder (or run scripts/download_packages.sh).
+1. Download every file of this release into one folder, except the two "Source code" files
+   GitHub adds (or run scripts/download_packages.sh).
    Each part is under 2 GB, so the files fit on any USB drive. Copy the folder to the
    target machine.
 2. On the target machine, in that folder:

@@ -28,9 +28,17 @@ for a in release["assets"]:
         print(a["id"], a["name"], a["size"])
 PY
 while read -r id name size; do
-    if [ -f "$OUT/$name" ] && [ "$(wc -c < "$OUT/$name" | tr -d ' ')" = "$size" ]; then
+    # .<name>.id records which release file a local copy came from (ids change on every
+    # upload): a copy from another release or upload is replaced, never kept or resumed.
+    have=""
+    if [ -f "$OUT/$name" ]; then have=$(wc -c < "$OUT/$name" | tr -d ' '); fi
+    if [ -n "$have" ] && { [ "$(cat "$OUT/.$name.id" 2>/dev/null)" != "$id" ] || [ "$have" -gt "$size" ]; }; then
+        rm -f "$OUT/$name"; have=""
+    fi
+    if [ "$have" = "$size" ]; then
         echo "already have $name"; continue
     fi
+    echo "$id" > "$OUT/.$name.id"
     echo "downloading $name ($((size / 1000000)) MB)"
     for attempt in 1 2 3 4 5; do  # a dropped connection resumes where it stopped
         curl -fL -C - -H @"$header" -H "Accept: application/octet-stream" \
@@ -52,4 +60,6 @@ if ls lighttts-packages.tar.part-* >/dev/null 2>&1; then
         exit 1
     fi
     echo "parts checked: OK. Copy this folder to the target machine and follow HOW-TO-INSTALL.txt"
+elif [ -z "${ONLY:-}" ]; then
+    echo "this release has no lighttts-packages.tar parts" >&2; exit 1
 fi

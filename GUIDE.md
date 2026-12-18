@@ -37,7 +37,7 @@ The model reads characters, not words or dictionary pronunciations. So it works 
 
 | For | Hardware |
 | --- | --- |
-| Training | Linux x86_64, one NVIDIA GPU with 16 GB or more (e.g. RTX 3090, 4090 or 4060 Ti 16 GB; 12 GB works with a smaller batch, see [GPU memory](#gpu-memory)), NVIDIA driver 560 or newer, 32 GB RAM, 150 GB free disk |
+| Training | Linux x86_64, one NVIDIA GPU with 16 GB or more, RTX 30-series or newer (e.g. RTX 3090, 4090 or 4060 Ti 16 GB; 12 GB works with a smaller batch, see [GPU memory](#gpu-memory)), NVIDIA driver 560 or newer, 32 GB RAM, 150 GB free disk plus the size of your raw recordings |
 | Using a trained voice | Any Linux x86_64 computer; no GPU needed |
 
 Training on a CPU only is far too slow to be useful.
@@ -46,12 +46,12 @@ Expected training time for about 100 hours of recordings on one RTX 3090: about 
 
 ## 3. Install from the package archive
 
-The package archive is about 5.9 GB. It contains Python, every package, the model files and this project. It comes as three parts under 2 GB each, because USB drives formatted as FAT32 (a common default) cannot hold a file over 4 GB. Use a drive with at least 6 GB free.
+The package archive is about 5.9 GB. It contains Python, every package, the model files and this project. It comes as three parts under 2 GB each, the largest file a GitHub release accepts; parts that size also fit USB drives formatted as FAT32 (a common default), which cannot hold a file over 4 GB. Use a drive with at least 6 GB free.
 
 **Getting it,** on any computer with internet:
 
-- **Browser:** log in to GitHub, open the `tts-backend` repository, then **Releases**, and open the newest **lighttts packages**. Download every file under **Assets** into one folder.
-- **Command line:** with a copy of this repository and a GitHub token that can read it, one command downloads the parts and checks them:
+- **Browser:** log in to GitHub, open the `tts-backend` repository, then **Releases**, and open the newest **lighttts packages**. Download every file under **Assets** into one folder, except the two **Source code** files GitHub adds.
+- **Command line:** inside a copy of this repository, with a GitHub token that can read it, one command downloads the parts and checks them:
   ```bash
   GITHUB_TOKEN=<your token> scripts/download_packages.sh ~/Downloads/lighttts-packages
   ```
@@ -227,10 +227,10 @@ Open `data/mydata/report.md`. Check:
 
 - **Kept hours:** should be close to what you recorded. Many dropped clips mean something is wrong with lengths or files.
 - **Flags:** clips worth a listen, with their IDs (the first 20 of each kind).
-  - "Speaking rate 3+ standard deviations from the mean": the clip is much faster or slower than your average, which often means the text does not match the audio.
-  - "Clipping": the recording was too loud and is distorted.
-  - "Source sample rate below 22.05 kHz": low-quality audio.
-  - "Digits in text": numbers were not written as words; fix those transcripts.
+  - "speaking rate 3+ standard deviations from the mean": the clip is much faster or slower than your average, which often means the text does not match the audio.
+  - "clipping on more than 0.1% of samples": the recording was too loud and is distorted.
+  - "source sample rate below 22.05 kHz": low-quality audio.
+  - "digits in text": numbers were not written as words; fix those transcripts.
 - **Symbols:** every character the model will know. Characters "seen fewer than 10 times" are learned badly; fix typos or rewrite them as spoken words. "In val/test but not in training text" should say *none*; if not, fix the typo or exclude those clips.
 
 ### Check transcripts against the audio (recommended)
@@ -306,11 +306,15 @@ nohup python -m lighttts.train_acoustic --config configs/base.yaml configs/mydat
 
 ### GPU memory
 
-With the default settings the acoustic model needs about 14 GB of GPU memory and the vocoder about 6 GB, so any GPU with 16 GB or more trains both. (Tested on an RTX 3090 with its memory limited to 13.5 GB.)
+With the default settings the acoustic model needs about 14 GB of GPU memory and the vocoder about 6 GB, so any GPU with 16 GB or more trains both. (On an RTX 3090 with its memory limited to 13.5 GB it still trained at full speed.)
 
-On a **12 GB GPU**, halve the acoustic model's batch and double its steps. Add to `configs/mydata.yaml`, under `train:`:
+GPUs older than the RTX 30 series (e.g. T4, V100) lack bf16, the reduced precision training uses; on them it trains in fp32, slower and with more memory, and prints a warning. Use the 12 GB settings below on such a 16 GB GPU.
+
+On a **12 GB GPU**, halve the acoustic model's batch and double its steps. In `configs/mydata.yaml`, replace the `train:` section with:
 
 ```yaml
+train:
+  run_name: mydata
   batch_size: 16
   max_steps: 1000000
   eval_every: 50000
@@ -331,7 +335,7 @@ On an RTX 3090 the acoustic model does about 3.9 steps per second and the vocode
 
 ### Listen
 
-Every 25k steps the acoustic training writes three synthesized validation sentences to `runs/mydata/samples/step_<step>/` and saves a snapshot, `runs/mydata/ema_<step>.pt`. Listen to the samples: speech should be understandable from about 25k steps and keep getting smoother. The vocoder writes `runs/mydata_vocoder/vocoder_<step>.pt` and re-synthesized real clips in its own `samples/` folder.
+Every `train.eval_every` steps (25k by default, 50k with the 12 GB settings) the acoustic training writes three synthesized validation sentences to `runs/mydata/samples/step_<step>/` and saves a snapshot, `runs/mydata/ema_<step>.pt`. Listen to the samples: speech should be understandable from about 25k steps and keep getting smoother. The vocoder writes `runs/mydata_vocoder/vocoder_<step>.pt` and re-synthesized real clips in its own `samples/` folder.
 
 ### Stop and resume
 
@@ -401,7 +405,7 @@ from lighttts.onnx_tts import Synthesizer
 
 tts = Synthesizer("exported/mydata", threads=4)
 audio = tts.synthesize("Text written exactly as it should be spoken.")  # float32 array
-# tts.sample_rate is 24000; save with soundfile.write("out.wav", audio, tts.sample_rate)
+# tts.sample_rate is 24000; save with: import soundfile; soundfile.write("out.wav", audio, tts.sample_rate)
 
 for chunk in tts.stream(long_text):   # one array per sentence, to start playback early
     ...
@@ -415,7 +419,7 @@ Change settings with `--set key=value` after the `--config` files, or in your `c
 
 | Setting | Default | When to change |
 | --- | --- | --- |
-| `train.batch_size` | 32 | 16 on a 12 GB GPU, with `train.max_steps` doubled (see [GPU memory](#gpu-memory)) |
+| `train.batch_size` | 32 | 16 on a 12 GB GPU, with `train.max_steps` and `train.eval_every` doubled (see [GPU memory](#gpu-memory)) |
 | `train.max_steps` | 500000 | More if samples still improve; fewer for a quick test |
 | `train.eval_every` | 25000 | How often samples and `ema_<step>.pt` are written |
 | `train.ckpt_every` | 10000 | How often `latest.pt` is saved; 5000 loses less on a crash |
@@ -498,6 +502,8 @@ Replace the step numbers in file names (`0500000`, `0100000`) with the ones that
 - **Step:** one update of the network on one batch of clips.
 - **Loss:** a number that measures how far the network's output is from the target; training makes it go down.
 - **Fine-tune:** continue training from existing weights instead of from zero, usually briefly and with a lower learning rate.
+- **Learning rate:** how large a change each step makes to the weights; fine-tuning uses a smaller one.
+- **TensorBoard:** a web page that plots the losses while training runs.
 - **GTA (ground-truth aligned) mels:** mel spectrograms the acoustic model predicts with the timing of the real recordings, so they line up with the real audio. Used only in Step 4.
 - **Checkpoint:** a saved state of training. `latest.pt` is for resuming; `ema_<step>.pt` and `vocoder_<step>.pt` are for using.
 - **Snapshot:** a saved `ema_<step>.pt` file. EMA (exponential moving average) weights are a smoothed average of the weights over recent steps; they sound better than the raw weights at any single step.

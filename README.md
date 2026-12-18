@@ -12,7 +12,7 @@ A lightweight, language-agnostic text-to-speech backend that trains and runs on 
 ## Runs locally
 
 - Training, inference and evaluation make no network calls. Model files are read from the local `models/` folder.
-- Packages, Python and model files ship as one package archive, installed by a single script with nothing to download (see "Installing from the package archive").
+- Python, every package and the model files ship as one package archive, installed by a single script with nothing to download (see "Installing from the package archive").
 - Without the package archive, setup needs internet once (below).
 
 ## Status
@@ -79,7 +79,7 @@ On any Linux x86_64 machine with internet, from the project root of a clean, com
 scripts/build_packages.sh dist/lighttts-packages
 ```
 
-It includes the English demo voice from `exported/ljspeech`, which is not in git: export it first (see "CPU inference with ONNX"), or set `NO_DEMO=1` to build without it. `ALLOW_DIRTY=1` allows uncommitted changes, for test builds only. Install it with `dist/lighttts-packages/install.sh ~/lighttts`, or publish it as a release with `GITHUB_TOKEN=<token> TAG=<release tag> scripts/publish_packages.sh dist/lighttts-packages`.
+It includes only the English demo voice from `exported/ljspeech`, never other voices in `exported/`. That folder is not in git: export the demo first (see "CPU inference with ONNX"), or set `NO_DEMO=1` to build without it. `ALLOW_DIRTY=1` allows uncommitted changes, for test builds only. Install it with `dist/lighttts-packages/install.sh ~/lighttts`, or publish it as a release with `GITHUB_TOKEN=<token> TAG=<release tag> scripts/publish_packages.sh dist/lighttts-packages`.
 
 ## Your training data
 
@@ -167,7 +167,7 @@ The acoustic model's size is a config setting; no code changes are needed to cha
 | Size | `model.decoder.channels` | `model.encoder.n_channels` | `model.encoder.filter_channels` | `model.encoder.n_layers` | Suits |
 | --- | --- | --- | --- | --- | --- |
 | About 18 M (`configs/ljspeech.yaml`) | `[256, 256]` | 192 | 768 | 6 | Up to about 30 hours |
-| About 40 M (default) | `[384, 384]` | 256 | 1024 | 8 | About 50 to 100+ hours |
+| About 40 M (default) | `[384, 384]` | 256 | 1024 | 8 | Over about 30 hours; set for about 100 |
 | About 86 M | `[512, 512]` | 384 (with `n_heads: 4`) | 1536 | 10 | Several hundred hours |
 
 `model.encoder.n_channels` must be a multiple of `model.encoder.n_heads`. A larger model trains more slowly and needs more steps, so compare it with a smaller one on the same data before switching. The vocoder (13.5 M) stays the same for every size. Several speakers in one model would need speaker embeddings, which are not included; that is a code change.
@@ -294,8 +294,9 @@ src/lighttts/
   utils.py          seeding, logging, TensorBoard metrics
 tests/              unit tests
 eval/               English test sentences
-scripts/            GPU machine setup, package build, download, install and self-test
+scripts/            GPU machine setup, package build, publish, download, install and self-test
 data/               datasets (not in git)
 models/             model files: Vocos weights, Whisper (not in git)
 runs/               checkpoints and logs (not in git)
+exported/           ONNX voices, such as the English demo (not in git)
 ```

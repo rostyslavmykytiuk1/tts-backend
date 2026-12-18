@@ -43,16 +43,18 @@ echo "== release $TAG"
 # An unknown tag gives an empty answer; then a new release is created below.
 id=$(curl -fsS -H @"$header" "$API/releases/tags/$TAG" 2>/dev/null \
      | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])" 2>/dev/null || true)
+body=$(python3 -c "import json,sys; print(json.dumps({'tag_name': sys.argv[1], 'name': 'lighttts packages (Linux x86_64) ' + sys.argv[1], 'body': open(sys.argv[2]).read()}))" "$TAG" "$WORK/HOW-TO-INSTALL.txt")
 if [ -z "$id" ]; then
-    body=$(python3 -c "import json,sys; print(json.dumps({'tag_name': sys.argv[1], 'name': 'lighttts packages (Linux x86_64) ' + sys.argv[1], 'body': open(sys.argv[2]).read()}))" "$TAG" "$WORK/HOW-TO-INSTALL.txt")
     id=$(curl -fsS -H @"$header" -X POST "$API/releases" -d "$body" \
          | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
+else  # an existing release gets the new title and notes too
+    curl -fsS -o /dev/null -H @"$header" -X PATCH "$API/releases/$id" -d "$body"
 fi
-# Remove every earlier package file, so a re-publish with fewer parts leaves no stale part.
-# (Listed first, outside the loop, so a failed listing stops the script.)
+# Remove every file already on the release (this release holds only what this script
+# uploads), so a re-publish leaves nothing stale. Listed first, outside the loop, so a
+# failed listing stops the script.
 old_ids=$(curl -fsS -H @"$header" "$API/releases/$id/assets?per_page=100" | python3 -c \
-        "import json,sys; print(' '.join(str(a['id']) for a in json.load(sys.stdin)
-         if a['name'] == 'HOW-TO-INSTALL.txt' or a['name'].startswith('lighttts-packages.tar')))")
+        "import json,sys; print(' '.join(str(a['id']) for a in json.load(sys.stdin)))")
 for old in $old_ids; do
     curl -fsS -H @"$header" -X DELETE "$API/releases/assets/$old"
 done

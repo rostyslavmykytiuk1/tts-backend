@@ -58,7 +58,9 @@ cp -r models/vocos-mel-24khz models/faster-whisper-large-v3-turbo "$OUT/models/"
 echo "== project files"
 cp -r src configs eval scripts tests pyproject.toml uv.lock README.md GUIDE.md .python-version \
     "$OUT/project/"
-if [ -d exported ]; then cp -r exported "$OUT/project/"; fi  # ready-made English demo model
+if [ "${NO_DEMO:-0}" != 1 ]; then  # only the English demo voice, never other voices in exported/
+    mkdir -p "$OUT/project/exported" && cp -r exported/ljspeech "$OUT/project/exported/"
+fi
 find "$OUT/project" -name __pycache__ -prune -exec rm -rf {} +
 cp scripts/packages_install.sh "$OUT/install.sh"
 printf 'commit %s\nbuilt %s\n' "$(git rev-parse HEAD 2>/dev/null || echo unknown)" \

@@ -176,6 +176,7 @@ Measured on an RTX 3090 with the default size and batch (`train.batch_size: 32`)
 - The acoustic model needs about 14 GB of GPU memory (it trained at full speed with memory limited to 13.5 GB) and runs about 3.9 steps per second: 500k steps take about 36 hours.
 - The vocoder needs about 6 GB and runs about 4.5 steps per second: its 100k default steps take about 6 hours.
 - Train them one after the other. Together they need about 20 GB and are not faster in total.
+- The exported default voice is about 215 MB and runs about 10 times faster than real time on a Ryzen 5 3600 with 4 threads (the 18 M size: 128 MB, about 17 times).
 
 So a 16 GB GPU trains with the defaults. On a 12 GB GPU, set `train.batch_size: 16` and double `train.max_steps` and `train.eval_every`; each step is then about twice as fast, so the total time stays about the same.
 

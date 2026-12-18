@@ -29,7 +29,7 @@ A text-to-speech system has two networks:
 - The **acoustic model** (about 40 M parameters, sized for about 100 hours of recordings) reads text, one character at a time, and draws a *mel spectrogram*: a picture of the sound over time. It learns how long each character lasts and what it sounds like.
 - The **vocoder** (Vocos, 13.5 M parameters) turns that picture into audio you can hear, at 24 kHz.
 
-You train both on your recordings. The acoustic model always starts from zero. The vocoder starts from ready-made weights that model sound in general (not any language) and adapts to your speaker. The finished voice runs on an ordinary CPU, about 17 times faster than real time.
+You train both on your recordings. The acoustic model always starts from zero. The vocoder starts from ready-made weights that model sound in general (not any language) and adapts to your speaker. The finished voice runs on an ordinary CPU, about 10 times faster than real time (on a 6-core desktop CPU with 4 threads).
 
 The model reads characters, not words or dictionary pronunciations. So it works for any language and needs no language rules, but it learns pronunciation only from your recordings. Good transcripts matter a lot.
 
@@ -384,7 +384,7 @@ python -m lighttts.export_onnx --checkpoint runs/mydata/ema_0500000.pt \
     --vocoder runs/mydata_vocoder/vocoder_0100000.pt --out exported/mydata
 ```
 
-The export checks itself against the original model and fails loudly if they differ. `exported/mydata` (about 128 MB) is the finished voice: copy that folder to any Linux computer with this project installed from the same bundle ([section 3](#3-install-from-the-bundle); skip the GPU check). No GPU and no PyTorch are needed to use it.
+The export checks itself against the original model and fails loudly if they differ. `exported/mydata` (about 215 MB; about 128 MB with the smaller size) is the finished voice: copy that folder to any Linux computer with this project installed from the same bundle ([section 3](#3-install-from-the-bundle); skip the GPU check). No GPU and no PyTorch are needed to use it.
 
 From the command line:
 
